@@ -68,9 +68,11 @@ Emergency contact SMS is not sent automatically. The user must tap the Call or T
 ## 6. Destination reached and customer review
 
 - [ ] Keep the Driver page open and share GPS during an active trip.
-- [ ] Move the test device within 75 metres of the saved destination and keep it there for at least 15 seconds with continuous GPS samples.
-- [ ] Verify the server automatically completes the ride after the two-sample geofence check when the reported current speed is at or below 15 km/h.
-- [ ] Manual Complete trip remains available as a fallback when GPS is unavailable.
+- [ ] Verify the server can automatically complete the ride after the two-sample destination geofence check when GPS is enabled and the reported current speed is at or below 15 km/h.
+- [ ] Verify the assigned Driver can always use Complete trip manually, regardless of GPS distance or whether GPS is available.
+- [ ] Verify manual completion immediately finalizes the payable fare from the original server-calculated booking estimate; GPS distance and demo run-time do not change the fare.
+- [ ] Verify the Driver sees the final payable amount after completing the trip and can retry fare finalization if the server reports a temporary error.
+- [ ] Verify the Passenger sees the same final payable amount and a Pay fare action in trip history.
 - [ ] Verify the Passenger receives a persisted Destination reached notification.
 - [ ] Verify the Passenger and Driver each receive their own completion popup and the short sound plays when browser audio permissions allow it.
 - [ ] Close the Passenger arrival popup and verify the star-review dialog opens.
@@ -79,7 +81,22 @@ Emergency contact SMS is not sent automatically. The user must tap the Call or T
 - [ ] Passenger can submit a linked support/complaint case and view its status after Admin review.
 - [ ] A confirmed payment shows a receipt number and the receipt page can be printed or saved as PDF.
 
-## 7. Admin review
+## 7. Manual ride payment (academic demo)
+
+- [ ] A completed ride shows the server-finalized payable amount to the Passenger.
+- [ ] The Passenger can choose only bKash, Nagad or Cash on Arrival for ride payment.
+- [ ] bKash displays the DEMO ONLY placeholder merchant number `017XXXXXXXX`; the screen warns that it is not an active account and must be replaced before real use.
+- [ ] Nagad displays the DEMO ONLY placeholder merchant number `018XXXXXXXX`; the screen warns that it is not an active account and must be replaced before real use.
+- [ ] After a bKash/Nagad transfer, the Passenger submits the Transaction ID; it remains pending until an Admin manually verifies it.
+- [ ] The Admin Payments tab shows only wallet payments with a submitted Transaction ID (and gateway risk holds), and displays the payer, amount, method and transaction reference.
+- [ ] Admin approval creates a receipt and notifies the Passenger; rejection leaves the payment failed so the Passenger can retry.
+- [ ] Cash on Arrival creates a pending cash record; the Passenger pays the assigned Driver directly.
+- [ ] Only the assigned Driver can see the pending cash collection for their completed ride.
+- [ ] The Driver confirms cash received after physically collecting it; DRIVE marks the payment paid, creates a receipt and notifies the Passenger.
+- [ ] Admin cannot mark a cash payment as paid; cash confirmation is reserved for the assigned Driver.
+- [ ] Repeated Driver cash-confirmation requests are idempotent and do not create duplicate receipts or notifications.
+
+## 8. Admin review
 
 - [ ] Admin sees the ride activity timeline.
 - [ ] Admin can review cancellation and safety alerts.
