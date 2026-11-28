@@ -68,6 +68,9 @@ export class PaymentsService {
 
   async createIntent(userId:string,token:string,dto:CreatePaymentIntentDto,email?:string){
     if(Boolean(dto.rideId)===Boolean(dto.rentalBookingId))throw new BadRequestException('Provide exactly one rideId or rentalBookingId.');
+    if(dto.rideId&&!['bkash','nagad','cash'].includes(String(dto.method).toLowerCase())){
+      throw new BadRequestException('Academic demo ride payments support only bKash, Nagad or Cash on Arrival.');
+    }
     const db=this.db(token);
     let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null;
     if(dto.rideId){
