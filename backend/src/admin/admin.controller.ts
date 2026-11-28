@@ -429,9 +429,10 @@ export class AdminController {
     }
     if (dto.status === 'paid') {
       const manualWalletReady=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&Boolean(payment.provider_reference);
+      const cashReady=payment.method==='cash'&&!payment.ride_id;
       const verifiedRiskHold=payment.method==='card'&&payment.gateway_name==='sslcommerz'
         &&payment.gateway_status==='risk_hold'&&Boolean(payment.gateway_validation_id);
-      if(!manualWalletReady&&!verifiedRiskHold){
+      if(!cashReady&&!manualWalletReady&&!verifiedRiskHold){
         throw new ForbiddenException(
           payment.method==='card'
             ?'This card payment cannot be manually approved unless SSLCOMMERZ validated it and placed it on risk hold.'
