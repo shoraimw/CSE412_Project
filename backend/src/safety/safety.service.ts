@@ -62,6 +62,36 @@ export class SafetyService{
       :'SOS recorded and DRIVE administrators have an in-app alert, but no emergency contacts are saved.'
   };
  }
+ async getAlertChat(userId:string,token:string,alertId:string,admin=false){
+  const db=this.db(token);
+  let alertQuery=db.from('safety_alerts').select('id,user_id,status,created_at').eq('id',alertId);
+  if(!admin)alertQuery=alertQuery.eq('user_id',userId);
+  const {data:alert,error:alertError}=await alertQuery.maybeSingle();
+  if(alertError||!alert)throw new NotFoundException('SOS alert not found.');
+  const {data:messages,error}=await db.from('safety_alert_messages')
+    .select('id,alert_id,sender_id,body,created_at,profiles:profiles!safety_alert_messages_sender_id_fkey(full_name,role)')
+    .eq('alert_id',alertId).order('created_at',{ascending:true}).limit(300);
+  if(error)throw new ServiceUnavailableException(error.message);
+  return {alert,messages:messages||[]};
+ }
+ async sendAlertChatMessage(userId:string,token:string,alertId:string,body:string,admin=false){
+  const message=String(body||'').trim();
+  if(!message||message.length>2000)throw new BadRequestException('Message must contain 1–2000 characters.');
+  const db=this.db(token);
+  let alertQuery=db.from('safety_alerts').select('id,user_id,status').eq('id',alertId);
+  if(!admin)alertQuery=alertQuery.eq('user_id',userId);
+  const {data:alert,error:alertError}=await alertQuery.maybeSingle();
+  if(alertError||!alert)throw new NotFoundException('SOS alert not found.');
+  if(!['open','acknowledged'].includes(alert.status)){
+    throw new BadRequestException('This SOS conversation is closed and can only be viewed.');
+  }
+  const {data,error}=await db.from('safety_alert_messages')
+    .insert({alert_id:alertId,sender_id:userId,body:message})
+    .select('id,alert_id,sender_id,body,created_at,profiles:profiles!safety_alert_messages_sender_id_fkey(full_name,role)')
+    .single();
+  if(error||!data)throw new BadRequestException(error?.message||'Message could not be sent.');
+  return {message:'Message sent.',item:data};
+ }
  async getAlerts(userId:string,token:string){const {data,error}=await this.db(token).from('safety_alerts').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(50);if(error)throw new ServiceUnavailableException(error.message);return (data||[]).map(a=>({id:a.id,message:a.message||'Emergency alert',status:a.status,createdAt:a.created_at,alertType:a.alert_type,notifiedContacts:[]}));}
  private formatTrip(t:any){return {id:t.id,userId:t.user_id,rideId:t.ride_id||null,rideRequestId:t.ride_request_id||null,destination:t.destination,startedAt:t.started_at,expectedArrivalAt:t.expected_arrival_at,status:t.status,currentLocation:t.current_lat===null||t.current_lng===null?null:{lat:t.current_lat,lng:t.current_lng,updatedAt:t.updated_at},plannedRoute:t.planned_route||[],warnings:t.warnings||[]};}
 }
