@@ -16,3 +16,7 @@ export class CreatePaymentIntentDto {
 export class SubmitPaymentReferenceDto {
   @IsString() @MaxLength(64) @MinLength(6) @Matches(/^[A-Za-z0-9_-]{6,64}$/) reference!:string;
 }
+
+export class ReportCashNotReceivedDto {
+  @IsOptional() @IsString() @MaxLength(500) note?:string;
+}
