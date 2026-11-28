@@ -189,6 +189,7 @@ if(!existsSync(driverPagePath)||!readFileSync(driverPagePath,'utf8').includes('i
 if(!existsSync(sharedTripPagePath)||!readFileSync(sharedTripPagePath,'utf8').includes('id="sharedTripMap"'))failures.push('Private shared-trip page is missing its map.');
 if(!existsSync(sharedTripScriptPath)||!readFileSync(sharedTripScriptPath,'utf8').includes('data.driverLocation'))failures.push('Shared-trip page must show the driver vehicle location when available.');
 if(!existsSync(safetyServicePath)||!readFileSync(safetyServicePath,'utf8').includes('async shareRide('))failures.push('Backend private trip-sharing endpoint is missing.');
+if(!existsSync(safetyServicePath)||!readFileSync(safetyServicePath,'utf8').includes("from('trip_shares').delete()"))failures.push('Creating a replacement trip-share link must revoke the previous token.');
 if(!existsSync(safetyControllerPath)||!readFileSync(safetyControllerPath,'utf8').includes("@Post('rides/:rideId/share')"))failures.push('Backend route for creating a trip-share link is missing.');
 if(!existsSync(demoRidesServicePath)||!readFileSync(demoRidesServicePath,'utf8').includes('vehicleType:request.requested_vehicle'))failures.push('Ride tracking API must return the requested vehicle type.');
 if(!existsSync(tripTrackingMigrationPath)||!readFileSync(tripTrackingMigrationPath,'utf8').includes("'driverLocation'"))failures.push('Shared-trip database function must expose the current driver marker.');
