@@ -331,11 +331,16 @@
   function scheduleExploreFareEstimate() {
     if (fareEstimateTimer) clearTimeout(fareEstimateTimer);
     fareEstimateVersion++;
+    lastFareEstimate = null;
     if (!selectedRidePlace || !$('ridePickupAddress').value.trim()) {
-      lastFareEstimate = null;
       $('exploreFarePreview').hidden = true;
       return;
     }
+    $('exploreFarePreview').hidden = false;
+    $('exploreFareAmount').textContent = t('fareCalculating');
+    $('exploreFareDistance').textContent = '—';
+    $('exploreFareDuration').textContent = '—';
+    $('exploreFareNote').textContent = t('fareNote');
     fareEstimateTimer = setTimeout(() => { void calculateExploreFareEstimate(); }, 650);
   }
 
