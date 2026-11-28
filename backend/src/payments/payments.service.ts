@@ -77,18 +77,18 @@ export class PaymentsService {
       throw new BadRequestException('Ride payments support only bKash or Cash Upon Arrival.');
     }
     const db=this.db(token);
-    let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null,paymentPurpose:'ride_fare'|'cancellation_fee'='ride_fare';
+    let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null,paymentPurpose:'ride_fare'|'cancellation_fee'='ride_fare',rideRequest:any=null;
     if(dto.rideId){
       const {data:ride,error:rideError}=await db.from('rides')
         .select('id,status,actual_fare,ride_requests(requested_vehicle,estimated_fare,payment_method,cancellation_fee,cancellation_fee_percent)')
         .eq('id',dto.rideId).maybeSingle();
       if(rideError||!ride)throw new NotFoundException('Ride not found.');
-      const request=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
-      const cancellationFee=Number(request?.cancellation_fee||0);
+      rideRequest=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
+      const cancellationFee=Number(rideRequest?.cancellation_fee||0);
       const isCancellationFee=ride.status==='cancelled'&&cancellationFee>0;
       if(!isCancellationFee&&(ride.status!=='completed'||ride.actual_fare==null))
         throw new BadRequestException('Ride payment becomes available after the final fare is calculated.');
-      const selectedMethod=String(request?.payment_method||'cash').toLowerCase();
+      const selectedMethod=String(rideRequest?.payment_method||'cash').toLowerCase();
       if(String(dto.method).toLowerCase()!==selectedMethod)
         throw new BadRequestException('Use the payment method selected when booking this ride.');
       const {data:membership,error:membershipError}=await db.from('ride_passengers')
@@ -180,8 +180,8 @@ export class PaymentsService {
       base_amount_bdt:baseAmount,exchange_rate:1,rate_fetched_at:new Date().toISOString(),
       gateway_payload:paymentPurpose==='cancellation_fee'?{
         purpose:'cancellation_fee',
-        fullFareBdt:Number((Array.isArray((await db.from('rides').select('ride_requests(estimated_fare,cancellation_fee_percent)').eq('id',rideId).maybeSingle()).data?.ride_requests)||[])[0]?.estimated_fare||0),
-        feePercent:Number((Array.isArray((await db.from('rides').select('ride_requests(cancellation_fee_percent)').eq('id',rideId).maybeSingle()).data?.ride_requests)||[])[0]?.cancellation_fee_percent||20),
+        fullFareBdt:Number(rideRequest?.estimated_fare||0),
+        feePercent:Number(rideRequest?.cancellation_fee_percent??20),
       }:{},
     }).select('*').single();
     if(error||!data)throw new BadRequestException(error?.code==='23505'?'A payment is already pending for this booking.':(error?.message||'Payment intent could not be created.'));
