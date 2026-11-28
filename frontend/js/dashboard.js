@@ -261,12 +261,15 @@
   async function ensureCompletedRidePayments(rides){
     let created=false;
     for(const ride of rides){
-      if(ride.status!=='completed'||ride.actualFare===null||ride.actualFare===undefined||!ride.rideId)continue;
+      const fareDue=ride.status==='completed'&&ride.actualFare!==null&&ride.actualFare!==undefined;
+      const cancellationDue=ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0;
+      if((!fareDue&&!cancellationDue)||!ride.rideId)continue;
       const existing=paymentFor(ride);
       if(existing&&existing.status!=='failed')continue;
       const method=String(ride.paymentMethod||'cash').toLowerCase()==='bkash'?'bkash':'cash';
       try{
-        await driveRequest('/payments/intent',{method:'POST',body:JSON.stringify({rideId:ride.rideId,method,currency:'BDT'})});
+        const result=await driveRequest('/payments/intent',{method:'POST',body:JSON.stringify({rideId:ride.rideId,method,currency:'BDT'})});
+        if(result.payment)payments=[result.payment,...payments.filter(payment=>payment.id!==result.payment.id)];
         created=true;
       }catch(error){
         console.warn('DRIVE automatic payment setup:',error.message);
@@ -285,11 +288,6 @@
     if(unpaid){
       const payment=paymentFor(unpaid);
       openPayment(unpaid,payment);
-      if(unpaid.status==='cancelled'&&!payment){
-        $('paymentSubmit').hidden=true;
-        $('paymentMessage').textContent='The cancellation fee is due, but its payment record could not be created. Please contact DRIVE administration.';
-        $('paymentMessage').className='message error';
-      }
       return;
     }
     const currentPayment=payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
