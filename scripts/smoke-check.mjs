@@ -26,6 +26,14 @@ function localAssetExists(page,rawUrl){
 }
 
 if(!existsSync(frontend))failures.push('Missing frontend/ assets directory.');
+const driveLogoPath=path.join(frontend,'assets','drive-logo.svg');
+const driveFaviconPath=path.join(frontend,'assets','drive-favicon.svg');
+if(!existsSync(driveLogoPath))failures.push('Missing DRIVE header logo SVG.');
+else{
+  const logo=readFileSync(driveLogoPath,'utf8');
+  if(!logo.includes('<title id="title">DRIVE</title>')||!logo.includes('>DRIVE</text>'))failures.push('DRIVE logo SVG must include the accessible brand title and wordmark.');
+}
+if(!existsSync(driveFaviconPath))failures.push('Missing DRIVE browser favicon SVG.');
 if(!existsSync(path.join(root,'backend','src','worker.ts')))failures.push('Missing Cloudflare Worker entrypoint.');
 if(!existsSync(path.join(root,'backend','src','database','database.service.ts')))failures.push('Missing Supabase database adapter.');
 const configPath=path.join(root,'wrangler.jsonc');
@@ -226,12 +234,18 @@ if(!existsSync(receiptUiPath)||!readFileSync(receiptUiPath,'utf8').includes('pri
 if(!existsSync(receiptScriptPath)||!readFileSync(receiptScriptPath,'utf8').includes('window.print()'))failures.push('Printable receipt action must be wired.');
 
 if(existsSync(frontend))walk(frontend);
+for(const page of pages){
+  const html=readFileSync(page,'utf8');
+  if(!html.includes('assets/drive-favicon.svg'))failures.push('Missing DRIVE favicon on '+path.relative(root,page)+'.');
+  if(html.includes('class="brand"')&&!html.includes('class="brand-logo"'))failures.push('Missing DRIVE logo in brand header on '+path.relative(root,page)+'.');
+}
 let assetCount=0;
 for(const page of pages){
   const html=readFileSync(page,'utf8');
   const refs=[
     ...[...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>m[1]),
     ...[...html.matchAll(/<link\b[^>]*\bhref=["']([^"']+)["']/gi)].map(m=>m[1]),
+    ...[...html.matchAll(/<img\b[^>]*\bsrc=["']([^"']+)["']/gi)].map(m=>m[1]),
   ];
   for(const ref of refs){
     assetCount++;
