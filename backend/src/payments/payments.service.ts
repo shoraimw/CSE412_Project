@@ -164,7 +164,9 @@ export class PaymentsService {
     return {
       payment:data,originalAmountBDT:baseAmount,convertedAmount:baseAmount,currency:'BDT',
       exchangeRate:1,paymentCollected:false,gatewayConfigured:method==='cash',
-      message:method==='cash'?'Cash payment recorded as pending. The driver or rental owner must confirm receipt.':'Submit your bKash/Nagad transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.',
+      message:method==='cash'
+        ?(rideId?'Cash on Arrival selected. Pay the assigned Driver directly when the trip ends; the Driver must confirm receipt.':'Cash payment recorded as pending. The rental owner must confirm receipt.')
+        :'Submit your bKash/Nagad transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.',
     };
   }
 
