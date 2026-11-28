@@ -63,27 +63,6 @@ declare
   v_title text;
   v_body text;
 begin
-  if tg_op = 'INSERT' then
-    if new.alert_type in ('sos','ride_emergency_cancel') then
-      insert into public.notifications(user_id,title,body,type,entity_id)
-      select p.id,
-        'New SOS safety alert',
-        'A customer has requested emergency assistance. Open Safety alerts in the DRIVE admin console.',
-        'safety_alert_new',
-        new.id
-      from public.profiles p
-      where p.role = 'admin'
-        and p.is_active = true
-      on conflict (user_id,type,entity_id) where entity_id is not null
-      do update set
-        title = excluded.title,
-        body = excluded.body,
-        read_at = null,
-        created_at = now();
-    end if;
-    return new;
-  end if;
-
   if new.status is distinct from old.status then
     if new.status = 'acknowledged' then
       v_title := 'Your SOS alert has been acknowledged';
@@ -113,7 +92,7 @@ $function$;
 
 drop trigger if exists drive_notify_safety_alert_events on public.safety_alerts;
 create trigger drive_notify_safety_alert_events
-after insert or update of status on public.safety_alerts
+after update of status on public.safety_alerts
 for each row execute function private.drive_notify_safety_alert_events();
 
 -- Notify the other side when a message is sent. The message body itself is
