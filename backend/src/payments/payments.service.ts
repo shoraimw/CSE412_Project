@@ -80,7 +80,7 @@ export class PaymentsService {
     let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null,paymentPurpose:'ride_fare'|'cancellation_fee'='ride_fare',rideRequest:any=null;
     if(dto.rideId){
       const {data:ride,error:rideError}=await db.from('rides')
-        .select('id,status,actual_fare,ride_requests(requested_vehicle,estimated_fare,payment_method,cancellation_fee,cancellation_fee_percent)')
+        .select('id,status,actual_fare,ride_requests(requested_vehicle,estimated_fare,cancellation_fee,cancellation_fee_percent)')
         .eq('id',dto.rideId).maybeSingle();
       if(rideError||!ride)throw new NotFoundException('Ride not found.');
       rideRequest=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
@@ -88,9 +88,6 @@ export class PaymentsService {
       const isCancellationFee=ride.status==='cancelled'&&cancellationFee>0;
       if(!isCancellationFee&&(ride.status!=='completed'||ride.actual_fare==null))
         throw new BadRequestException('Ride payment becomes available after the final fare is calculated.');
-      const selectedMethod=String(rideRequest?.payment_method||'cash').toLowerCase();
-      if(String(dto.method).toLowerCase()!==selectedMethod)
-        throw new BadRequestException('Use the payment method selected when booking this ride.');
       const {data:membership,error:membershipError}=await db.from('ride_passengers')
         .select('fare_share').eq('ride_id',ride.id).eq('passenger_id',userId).maybeSingle();
       if(membershipError||!membership)throw new NotFoundException('You are not a passenger on this ride.');
