@@ -12,7 +12,7 @@ export class PaymentsService {
   private db(token:string){return this.database.userClient(token);}
 
   paymentMethods(){
-    const bkashNumber=String(getDriveRuntimeConfig().driveBkashNumber||'').replace(/\\s+/g,'');
+    const bkashNumber=String(getDriveRuntimeConfig().driveBkashNumber||'').replace(/\s+/g,'');
     return {
       currency:'BDT',
       demoOnly:!bkashNumber,
