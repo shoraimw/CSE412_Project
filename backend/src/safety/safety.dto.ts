@@ -47,3 +47,9 @@ export class SosDto {
   @IsOptional() @IsUUID() rideId?: string;
   @IsOptional() @ValidateNested() @Type(() => GeoPointDto) location?: GeoPointDto;
 }
+
+
+export class SafetyAlertMessageDto {
+  @IsString() @IsNotEmpty() @MaxLength(2000)
+  body!: string;
+}

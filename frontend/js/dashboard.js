@@ -239,6 +239,7 @@
             }).join('');
             $('sosMessage').innerHTML=driveEscape(sos.message||'SOS recorded.')+links;
             $('sosMessage').className='message success';
+            if(sos.alert?.id){const chat=$('sosChatButton');chat.dataset.safetyChatAlert=sos.alert.id;chat.dataset.safetyChatMode='customer';chat.hidden=false;chat.textContent='Chat with DRIVE admin';}
           }catch(sosError){
             $('sosMessage').textContent='Emergency cancellation was recorded, but emergency contact details could not be loaded: '+sosError.message;
             $('sosMessage').className='message warning';
@@ -485,6 +486,7 @@
         }).join('');
         $('sosMessage').innerHTML=driveEscape(result.message||'SOS alert recorded in the DRIVE admin console.')+links;
         $('sosMessage').className='message success';
+        if(result.alert?.id){const chat=$('sosChatButton');chat.dataset.safetyChatAlert=result.alert.id;chat.dataset.safetyChatMode='customer';chat.hidden=false;chat.textContent='Chat with DRIVE admin';}
       }catch(error){$('sosMessage').textContent=error.message;$('sosMessage').className='message error';}
       finally{button.disabled=false;}
     };
@@ -493,7 +495,20 @@
   });
   $('logoutButton')?.addEventListener('click',()=>{stopSafetyLocationWatch();driveClearSession();location.href='index.html';});
   window.addEventListener('pagehide',stopSafetyLocationWatch);
+  async function loadSosChatShortcut(){
+    const button=$('sosChatButton');if(!button)return;
+    try{
+      const alerts=await driveRequest('/safety/alerts');
+      const latest=(alerts||[]).find(alert=>['sos','ride_emergency_cancel'].includes(alert.alertType));
+      if(!latest)return;
+      button.dataset.safetyChatAlert=latest.id;button.dataset.safetyChatMode='customer';
+      button.textContent=['resolved','false_alarm'].includes(latest.status)?'View SOS conversation':'Chat with DRIVE admin';
+      button.hidden=false;
+    }catch{}
+  }
+
   load();
+  loadSosChatShortcut();
   let ridePollBusy=false;
   setInterval(async()=>{if(document.hidden||ridePollBusy)return;ridePollBusy=true;try{await load();}finally{ridePollBusy=false;}},12000);
 })();
