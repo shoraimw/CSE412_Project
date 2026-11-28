@@ -11,6 +11,23 @@ export class PaymentsService {
   constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
   private db(token:string){return this.database.userClient(token);}
 
+  paymentMethods(){
+    return {
+      currency:'BDT',
+      demoOnly:true,
+      walletAccounts:{
+        bkash:{label:'bKash Merchant',number:'017XXXXXXXX',accountType:'Merchant'},
+        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant'},
+      },
+      methods:[
+        {id:'bkash',label:'bKash'},
+        {id:'nagad',label:'Nagad'},
+        {id:'cash',label:'Cash on Arrival'},
+      ],
+      notice:'DEMO ONLY: These are placeholder numbers, not active merchant accounts. Replace them with your verified merchant numbers before accepting real payments. Do not send real money to these placeholders.',
+    };
+  }
+
   async getRates(){
     if(this.cachedRates&&Date.now()-this.cachedRates.fetchedAt<3600000){
       return {base:'BDT',rates:this.pickRates(this.cachedRates.rates),fetchedAt:new Date(this.cachedRates.fetchedAt).toISOString(),cached:true};
@@ -286,6 +303,23 @@ export class PaymentsService {
     const {data,error}=await this.db(token).rpc('drive_submit_payment_reference',{p_payment_id:paymentId,p_reference:clean});
     if(error||!data)throw new BadRequestException(error?.message||'Transaction reference could not be submitted.');
     return {payment:data,message:'Transaction ID submitted. Your payment remains pending until a DRIVE administrator verifies it in the merchant account.'};
+  }
+
+  async driverCashPayments(userId:string,token:string){
+    void userId;
+    const {data,error}=await this.db(token).rpc('drive_driver_cash_payments');
+    if(error)throw new ServiceUnavailableException(error.message);
+    return Array.isArray(data)?data:[];
+  }
+
+  async confirmCashReceived(userId:string,token:string,paymentId:string){
+    void userId;
+    const {data,error}=await this.db(token).rpc('drive_driver_confirm_cash_payment',{p_payment_id:paymentId});
+    if(error||!data)throw new BadRequestException(error?.message||'Cash receipt could not be confirmed.');
+    return {
+      payment:data,
+      message:data.alreadyConfirmed?'Cash receipt was already confirmed.':'Cash receipt confirmed and the passenger has been notified.',
+    };
   }
 
   async history(userId:string,token:string){
