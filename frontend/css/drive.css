@@ -180,3 +180,9 @@
 .brand-logo{display:block;width:148px;height:46px;object-fit:contain;object-position:left center}
 .auth-aside .brand-logo{width:172px;height:54px}
 @media(max-width:760px){.brand-logo{width:126px;height:40px}.auth-aside .brand-logo{width:160px;height:52px}}
+
+
+/* Explore destination fare quote */
+#exploreFarePreview[hidden]{display:none!important}
+.explore-fare-preview p{grid-column:1/-1;margin:0;font-size:10px;line-height:1.5}
+.explore-fare-preview strong{overflow-wrap:anywhere}
