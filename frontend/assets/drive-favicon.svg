@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs><linearGradient id="p" x1="25" y1="10" x2="170" y2="190" gradientUnits="userSpaceOnUse"><stop stop-color="#168BFF"/><stop offset=".6" stop-color="#0755C9"/><stop offset="1" stop-color="#073B82"/></linearGradient><linearGradient id="r" x1="28" y1="110" x2="172" y2="140" gradientUnits="userSpaceOnUse"><stop stop-color="#00C99B"/><stop offset="1" stop-color="#00AFC4"/></linearGradient></defs>
+  <path d="M100 7C49 7 12 44 12 94c0 54 88 99 88 99s88-45 88-99C188 44 151 7 100 7Z" fill="url(#p)"/>
+  <circle cx="100" cy="88" r="66" fill="#fff"/>
+  <path d="m45 101 13-32c3-8 11-13 20-13h44c9 0 17 5 20 13l13 32v29H45v-29Z" fill="#071D33"/>
+  <path d="m68 74 9-11c2-2 5-3 8-3h38c3 0 6 1 8 4l8 10H68Z" fill="#0B4F8E"/>
+  <path d="m53 95 7-14h21l-4 16-24-2Zm94 0-7-14h-21l4 16 24-2Z" fill="#F8FCFF"/>
+  <path d="M36 108c25 15 63 18 98 7 13-4 23-10 33-17" fill="none" stroke="url(#r)" stroke-width="14" stroke-linecap="round"/>
+  <path d="M92 137c-7 13-2 29 10 42" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-dasharray="11 11"/>
+</svg>
