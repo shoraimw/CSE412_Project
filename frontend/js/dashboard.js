@@ -61,7 +61,8 @@
   }
   function refreshSearchingMap(ride){
     const request=ride.request||{};
-    const pickup={lat:Number(request.pickup_lat),lng:Number(request.pickup_lng)};
+    const rawPickup={lat:Number(request.pickup_lat),lng:Number(request.pickup_lng)};
+    const pickup=window.DriveTripMap?.validPoint(rawPickup)?rawPickup:lastCustomerPosition;
     const destination={lat:Number(request.destination_lat),lng:Number(request.destination_lng)};
     if(!window.L||!window.DriveTripMap||!DriveTripMap.validPoint(pickup)){
       $('trackingStatus').textContent='Searching for a nearby driver. The map animation will appear when pickup coordinates are available.';
@@ -72,7 +73,7 @@
     initTrackingMap();
     const vehicleType=ride.vehicleType||request.requested_vehicle||'car';
     const key=ride.requestId||ride.id;
-    if(trackingMapRideId!==key){trackingMapRideId=key;trackingMapFitted=false;}
+    if(trackingMapRideId!==key+':requested'){trackingMapRideId=key+':requested';trackingMapFitted=false;}
     if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,pickup,'vehicle','Nearby driver · Demo',vehicleType);
     else DriveTripMap.setIcon(driverMarker,'vehicle','Nearby driver · Demo',vehicleType);
     DriveTripMap.startDemo(driverMarker,pickup,destination,'requested','search:'+key);
@@ -115,7 +116,7 @@
       $('trackingStatus').textContent=trackingText+(ratingText?' '+ratingText:'');
       if(!window.L||!window.DriveTripMap)return;
       initTrackingMap();
-      const mapKey=ride.requestId||ride.rideId;
+      const mapKey=(ride.requestId||ride.rideId)+':'+ride.status;
       if(trackingMapRideId!==mapKey){trackingMapRideId=mapKey;trackingMapFitted=false;}
       if(gpsFresh){
         if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,data.currentLocation,'vehicle','Driver',vehicleType);
