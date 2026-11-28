@@ -185,7 +185,7 @@ const bookingPagePath=path.join(frontend,'index.html');
 if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('id="bookingPaymentMethod"'))failures.push('Ride booking must not ask for a payment method before driver acceptance and destination arrival.');
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('only after your trip reaches its destination'))failures.push('Ride booking must explain that payment choice is deferred until arrival.');
 const bookingPaymentMigrationPath=path.join(root,'supabase','migrations','20261129150000_drive_booking_payment_and_cancellation_fee.sql');
-const deferredPaymentMigrationPath=path.join(root,'supabase','migrations','20261129170000_drive_defer_ride_payment_method_until_completion.sql');
+const deferredPaymentMigrationPath=path.join(root,'supabase','migrations','20261128204444_drive_defer_ride_payment_method_until_completion.sql');
 if(!existsSync(deferredPaymentMigrationPath))failures.push('Missing deferred ride payment selection migration.');
 else{
   const deferredPaymentMigration=readFileSync(deferredPaymentMigrationPath,'utf8').toLowerCase();
