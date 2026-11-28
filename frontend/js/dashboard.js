@@ -72,7 +72,7 @@
     initTrackingMap();
     const vehicleType=ride.vehicleType||request.requested_vehicle||'car';
     const key=ride.requestId||ride.id;
-    if(trackingMapRideId!==key){trackingMapRideId=key;trackingMapFitted=false;}
+    if(trackingMapRideId!==key+':requested'){trackingMapRideId=key+':requested';trackingMapFitted=false;}
     if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,pickup,'vehicle','Nearby driver · Demo',vehicleType);
     else DriveTripMap.setIcon(driverMarker,'vehicle','Nearby driver · Demo',vehicleType);
     DriveTripMap.startDemo(driverMarker,pickup,destination,'requested','search:'+key);
@@ -115,7 +115,7 @@
       $('trackingStatus').textContent=trackingText+(ratingText?' '+ratingText:'');
       if(!window.L||!window.DriveTripMap)return;
       initTrackingMap();
-      const mapKey=ride.requestId||ride.rideId;
+      const mapKey=(ride.requestId||ride.rideId)+':'+ride.status;
       if(trackingMapRideId!==mapKey){trackingMapRideId=mapKey;trackingMapFitted=false;}
       if(gpsFresh){
         if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,data.currentLocation,'vehicle','Driver',vehicleType);
