@@ -9,11 +9,14 @@ type AuthRequest=Request&{user:{id:string;email?:string;accessToken:string}};
 @Controller('payments')
 export class PaymentsController {
   constructor(@Inject(PaymentsService) private readonly payments:PaymentsService){}
+  @Get('methods') methods(){return this.payments.paymentMethods();}
   @Get('currencies') currencies(){return {currencies:this.payments.supportedCurrencies(),baseCurrency:'BDT',gateway:'SSLCOMMERZ',gatewaySettlementCurrency:'BDT'};}
   @Get('rates') rates(){return this.payments.getRates();}
   @Post('quote') quote(@Body()d:CreatePaymentQuoteDto){return this.payments.createQuote(d.amountBDT,d.currency,d.rideId);}
   @Post('intent') @UseGuards(AuthGuard) intent(@Req()r:AuthRequest,@Body()d:CreatePaymentIntentDto){return this.payments.createIntent(r.user.id,r.user.accessToken,d,r.user.email);}
   @Post(':id/reference') @UseGuards(AuthGuard) submitReference(@Req()r:AuthRequest,@Param('id')id:string,@Body()d:SubmitPaymentReferenceDto){return this.payments.submitReference(r.user.id,r.user.accessToken,id,d.reference);}
+  @Get('driver-cash') @UseGuards(AuthGuard) driverCash(@Req()r:AuthRequest){return this.payments.driverCashPayments(r.user.id,r.user.accessToken);}
+  @Post(':id/cash-received') @UseGuards(AuthGuard) cashReceived(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.confirmCashReceived(r.user.id,r.user.accessToken,id);}
   @Get('me') @UseGuards(AuthGuard) history(@Req()r:AuthRequest){return this.payments.history(r.user.id,r.user.accessToken);}
   @Get(':id/status') @UseGuards(AuthGuard) status(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.paymentStatus(r.user.id,r.user.accessToken,id);}
   @Get(':id/receipt') @UseGuards(AuthGuard) receipt(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.receipt(r.user.id,r.user.accessToken,id);}

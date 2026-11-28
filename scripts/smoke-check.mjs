@@ -108,6 +108,62 @@ else{
   }
 }
 
+// Course-project trip completion and three-method manual payment workflow.
+const demoPaymentMigrationPath=path.join(root,'supabase','migrations','20261129130000_drive_manual_demo_payment_and_driver_cash_confirmation.sql');
+if(!existsSync(demoPaymentMigrationPath))failures.push('Missing driver cash payment confirmation migration.');
+else{
+  const demoPaymentMigration=readFileSync(demoPaymentMigrationPath,'utf8').toLowerCase();
+  for(const token of [
+    'private.drive_driver_cash_payments()',
+    'private.drive_driver_confirm_cash_payment(p_payment_id uuid)',
+    "p.method='cash'",
+    "r.driver_id=v_driver",
+    "set status='paid'",
+    "'payment_paid'",
+    'security invoker',
+    'grant execute on function public.drive_driver_confirm_cash_payment(uuid) to authenticated'
+  ]){
+    if(!demoPaymentMigration.includes(token.toLowerCase()))failures.push('Demo payment migration is missing '+token+'.');
+  }
+}
+const demoRidesServicePath=path.join(root,'backend','src','rides','rides.service.ts');
+if(!existsSync(demoRidesServicePath))failures.push('Missing ride service for manual demo completion.');
+else{
+  const demoRidesService=readFileSync(demoRidesServicePath,'utf8');
+  const statusStart=demoRidesService.indexOf('async updateStatus(');
+  const fareStart=demoRidesService.indexOf('async finalizeFare(',statusStart);
+  const statusBlock=demoRidesService.slice(statusStart,fareStart);
+  const fareBlock=demoRidesService.slice(fareStart,demoRidesService.indexOf('async updateLocation(',fareStart));
+  if(statusStart<0||fareStart<0||statusBlock.includes('150 metres')||statusBlock.includes(".from('trip_locations')"))failures.push('Driver manual completion must not be blocked by GPS/geofence checks.');
+  if(!fareBlock.includes("fareSource:'server_calculated_booking_estimate'")||!fareBlock.includes('p_actual_fare:finalFare'))failures.push('Final payable fare must use the server-calculated booking estimate.');
+}
+const paymentServicePath=path.join(root,'backend','src','payments','payments.service.ts');
+const paymentControllerPath=path.join(root,'backend','src','payments','payments.controller.ts');
+const customerDashboardPath=path.join(frontend,'dashboard.html');
+const customerDashboardScriptPath=path.join(frontend,'js','dashboard.js');
+const driverDashboardScriptPath=path.join(frontend,'js','driver.js');
+const adminControllerPath=path.join(root,'backend','src','admin','admin.controller.ts');
+if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("number:'017XXXXXXXX'"))failures.push('bKash demo placeholder number must be configured and labelled.');
+if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("number:'018XXXXXXXX'"))failures.push('Nagad demo placeholder number must be configured and labelled.');
+if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes('Academic demo ride payments support only bKash, Nagad or Cash on Arrival.'))failures.push('Ride payment API must enforce the three academic-demo payment methods.');
+
+if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Get('driver-cash')"))failures.push('Driver cash payment listing endpoint is missing.');
+if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Post(':id/cash-received')"))failures.push('Driver cash receipt confirmation endpoint is missing.');
+if(!existsSync(customerDashboardPath))failures.push('Missing customer ride payment dialog.');
+else{
+  const paymentDialog=readFileSync(customerDashboardPath,'utf8').split('<dialog id="paymentDialog"')[1]?.split('</dialog>')[0]||'';
+  for(const method of ['cash','bkash','nagad'])if(!paymentDialog.includes('value="'+method+'"'))failures.push('Ride payment dialog is missing '+method+'.');
+  if(paymentDialog.includes('value="card"'))failures.push('Ride payment dialog must expose only bKash, Nagad and Cash on Arrival.');
+  if(!paymentDialog.includes('paymentWalletDetails'))failures.push('Wallet payment dialog must display the demo merchant number and warning.');
+}
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('Awaiting admin verification'))failures.push('Customer dashboard must show manual wallet verification status.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/payments/driver-cash'))failures.push('Driver dashboard must list pending cash collections.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-received'))failures.push('Driver dashboard must confirm cash received.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash'&&payment.ride_id)return false"))failures.push('Admin payment review queue must exclude cash collections.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Ride cash payments must be confirmed by the assigned Driver'))failures.push('Admins must not mark driver-collected cash as paid.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("const cashReady=payment.method==='cash'&&!payment.ride_id;"))failures.push('Rental cash review must remain separate from ride cash collection.');
+
+
 
 
 // Keep ride cancellation on the audited role-checked RPC path.

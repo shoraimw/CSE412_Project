@@ -400,7 +400,14 @@ export class AdminController {
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
     if (error) throw new BadRequestException(error.message);
-    return data || [];
+    // Ride cash collection belongs to the assigned Driver. Admins review
+    // submitted wallet IDs, gateway risk holds and rental cash payments.
+    return (data || []).filter(payment => {
+      const method=String(payment.method||'').toLowerCase();
+      if(method==='cash'&&payment.ride_id)return false;
+      if(['bkash','nagad'].includes(method))return Boolean(payment.provider_reference);
+      return method==='card'&&payment.gateway_status==='risk_hold';
+    });
   }
 
   @Patch('payments/:id')
@@ -412,14 +419,17 @@ export class AdminController {
     const db = this.client(request);
     const { data: payment, error: readError } = await db
       .from('payments')
-      .select('id,user_id,method,status,provider_reference,gateway_name,gateway_status,gateway_validation_id,receipt_number,gateway_payload')
+      .select('id,user_id,ride_id,method,status,provider_reference,gateway_name,gateway_status,gateway_validation_id,receipt_number,gateway_payload')
       .eq('id', id)
       .maybeSingle();
     if (readError || !payment) throw new NotFoundException(readError?.message || 'Payment not found.');
     if (payment.status !== 'pending') throw new BadRequestException('Only pending payments can be reviewed.');
+    if(payment.method==='cash'&&payment.ride_id){
+      throw new ForbiddenException('Ride cash payments must be confirmed by the assigned Driver after receiving the money directly from the passenger.');
+    }
     if (dto.status === 'paid') {
       const manualWalletReady=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&Boolean(payment.provider_reference);
-      const cashReady=payment.method==='cash';
+      const cashReady=payment.method==='cash'&&!payment.ride_id;
       const verifiedRiskHold=payment.method==='card'&&payment.gateway_name==='sslcommerz'
         &&payment.gateway_status==='risk_hold'&&Boolean(payment.gateway_validation_id);
       if(!cashReady&&!manualWalletReady&&!verifiedRiskHold){
