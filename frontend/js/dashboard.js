@@ -61,7 +61,8 @@
   }
   function refreshSearchingMap(ride){
     const request=ride.request||{};
-    const pickup={lat:Number(request.pickup_lat),lng:Number(request.pickup_lng)};
+    const rawPickup={lat:Number(request.pickup_lat),lng:Number(request.pickup_lng)};
+    const pickup=window.DriveTripMap?.validPoint(rawPickup)?rawPickup:lastCustomerPosition;
     const destination={lat:Number(request.destination_lat),lng:Number(request.destination_lng)};
     if(!window.L||!window.DriveTripMap||!DriveTripMap.validPoint(pickup)){
       $('trackingStatus').textContent='Searching for a nearby driver. The map animation will appear when pickup coordinates are available.';
