@@ -402,8 +402,11 @@
     }
   });
   $('recenterMap')?.addEventListener('click',()=>map?.setView(dhaka,12));
-  $('pickup')?.addEventListener('change',()=>{pickup=null;routeCoordinates=[];routeDistanceKm=null;routeDurationMin=null;routeIsApproximate=false;routeRequestVersion++;clearFareQuotes();clearRouteVisuals();$('routeSummary').hidden=true;});
-  $('destination')?.addEventListener('change',()=>{destination=null;routeCoordinates=[];routeDistanceKm=null;routeDurationMin=null;routeIsApproximate=false;routeRequestVersion++;clearFareQuotes();clearRouteVisuals();$('routeSummary').hidden=true;});
+  // Do not clear a resolved route on input blur. Mobile browsers fire `change`
+  // when the user scrolls away from a location field, even if its selected
+  // autocomplete value is unchanged. setupAutocomplete() already invalidates
+  // coordinates and fare quotes on genuine text edits via the `input` event.
+
   document.querySelectorAll('input[name="vehicleType"]').forEach(input=>input.addEventListener('change',refreshFares));
 
   $('rideForm')?.addEventListener('submit',async event=>{
