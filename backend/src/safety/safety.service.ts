@@ -69,7 +69,7 @@ export class SafetyService{
   const {data:alert,error:alertError}=await alertQuery.maybeSingle();
   if(alertError||!alert)throw new NotFoundException('SOS alert not found.');
   const {data:messages,error}=await db.from('safety_alert_messages')
-    .select('id,alert_id,sender_id,body,created_at,profiles:profiles!safety_alert_messages_sender_id_fkey(full_name,role)')
+    .select('id,alert_id,sender_id,body,created_at')
     .eq('alert_id',alertId).order('created_at',{ascending:true}).limit(300);
   if(error)throw new ServiceUnavailableException(error.message);
   return {alert,messages:messages||[]};
@@ -87,7 +87,7 @@ export class SafetyService{
   }
   const {data,error}=await db.from('safety_alert_messages')
     .insert({alert_id:alertId,sender_id:userId,body:message})
-    .select('id,alert_id,sender_id,body,created_at,profiles:profiles!safety_alert_messages_sender_id_fkey(full_name,role)')
+    .select('id,alert_id,sender_id,body,created_at')
     .single();
   if(error||!data)throw new BadRequestException(error?.message||'Message could not be sent.');
   return {message:'Message sent.',item:data};
