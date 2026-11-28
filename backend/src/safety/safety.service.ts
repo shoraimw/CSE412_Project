@@ -54,6 +54,9 @@ export class SafetyService{
     if(error||!created)throw new BadRequestException(error?.message||'Trip-sharing session could not be created.');
     safetyTripId=created.id;
   }
+  // A new share replaces the previous link for this ride so an old token cannot revive later.
+  const {error:revokeError}=await db.from('trip_shares').delete().eq('safety_trip_id',safetyTripId).eq('user_id',userId);
+  if(revokeError)throw new BadRequestException(revokeError.message);
   const shareToken=randomBytes(32).toString('hex');
   const tokenHash=createHash('sha256').update(shareToken).digest('hex');
   const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();

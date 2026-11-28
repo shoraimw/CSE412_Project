@@ -58,7 +58,7 @@
         if(rideRouteLine){map.removeLayer(rideRouteLine);rideRouteLine=null;}
         if(data.pickup&&data.destinationPoint)rideRouteLine=L.polyline([[data.pickup.lat,data.pickup.lng],[data.destinationPoint.lat,data.destinationPoint.lng]],{color:'#666',weight:3,dashArray:'6 8',opacity:.7}).addTo(map);
         if(!fitted){
-          DriveTripMap.fit(map,[current,data.driverLocation,data.pickup,data.destinationPoint]);
+          DriveTripMap.fit(map,[current,driverFresh?data.driverLocation:null,data.pickup,data.destinationPoint]);
           fitted=true;
         }
         setTimeout(()=>map.invalidateSize(),100);

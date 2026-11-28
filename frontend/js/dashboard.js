@@ -102,7 +102,7 @@
       if(routeLine){tripMap.removeLayer(routeLine);routeLine=null;}
       if(data.pickup&&data.destination)routeLine=L.polyline([[data.pickup.lat,data.pickup.lng],[data.destination.lat,data.destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
       if(!trackingMapFitted){
-        DriveTripMap.fit(tripMap,[data.currentLocation,data.pickup,data.destination,lastCustomerPosition]);
+        DriveTripMap.fit(tripMap,[gpsFresh?data.currentLocation:null,data.pickup,data.destination,lastCustomerPosition]);
         trackingMapFitted=true;
       }
       setTimeout(()=>tripMap.invalidateSize(),100);
