@@ -12,19 +12,24 @@ export class PaymentsService {
   private db(token:string){return this.database.userClient(token);}
 
   paymentMethods(){
+    const bkashNumber=String(getDriveRuntimeConfig().driveBkashNumber||'').replace(/\s+/g,'');
     return {
       currency:'BDT',
-      demoOnly:true,
+      demoOnly:!bkashNumber,
       walletAccounts:{
-        bkash:{label:'bKash Merchant',number:'017XXXXXXXX',accountType:'Merchant'},
-        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant'},
+        bkash:{label:'bKash',number:bkashNumber,accountType:'Personal/Merchant',configured:Boolean(bkashNumber)},
+        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant',demoOnly:true},
       },
+      rideMethods:[
+        {id:'bkash',label:'bKash'},
+        {id:'cash',label:'Cash Upon Arrival'},
+      ],
       methods:[
         {id:'bkash',label:'bKash'},
         {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash on Arrival'},
       ],
-      notice:'DEMO ONLY: These are placeholder numbers, not active merchant accounts. Replace them with your verified merchant numbers before accepting real payments. Do not send real money to these placeholders.',
+      notice:bkashNumber?'bKash payment number is configured. Transfers are manually verified by a DRIVE administrator.':'bKash payment is not ready yet. Configure DRIVE_BKASH_NUMBER as a Cloudflare Worker variable before collecting bKash transfers.',
     };
   }
 
@@ -68,21 +73,29 @@ export class PaymentsService {
 
   async createIntent(userId:string,token:string,dto:CreatePaymentIntentDto,email?:string){
     if(Boolean(dto.rideId)===Boolean(dto.rentalBookingId))throw new BadRequestException('Provide exactly one rideId or rentalBookingId.');
-    if(dto.rideId&&!['bkash','nagad','cash'].includes(String(dto.method).toLowerCase())){
-      throw new BadRequestException('Academic demo ride payments support only bKash, Nagad or Cash on Arrival.');
+    if(dto.rideId&&!['bkash','cash'].includes(String(dto.method).toLowerCase())){
+      throw new BadRequestException('Ride payments support only bKash or Cash Upon Arrival.');
     }
     const db=this.db(token);
-    let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null;
+    let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null,paymentPurpose:'ride_fare'|'cancellation_fee'='ride_fare',rideRequest:any=null;
     if(dto.rideId){
       const {data:ride,error:rideError}=await db.from('rides')
-        .select('id,status,actual_fare,ride_requests(requested_vehicle,estimated_fare)')
+        .select('id,status,actual_fare,ride_requests(requested_vehicle,estimated_fare,payment_method,cancellation_fee,cancellation_fee_percent)')
         .eq('id',dto.rideId).maybeSingle();
       if(rideError||!ride)throw new NotFoundException('Ride not found.');
-      if(ride.status!=='completed'||ride.actual_fare==null)throw new BadRequestException('Ride payment becomes available after the final fare is calculated.');
+      rideRequest=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
+      const cancellationFee=Number(rideRequest?.cancellation_fee||0);
+      const isCancellationFee=ride.status==='cancelled'&&cancellationFee>0;
+      if(!isCancellationFee&&(ride.status!=='completed'||ride.actual_fare==null))
+        throw new BadRequestException('Ride payment becomes available after the final fare is calculated.');
+      const selectedMethod=String(rideRequest?.payment_method||'cash').toLowerCase();
+      if(String(dto.method).toLowerCase()!==selectedMethod)
+        throw new BadRequestException('Use the payment method selected when booking this ride.');
       const {data:membership,error:membershipError}=await db.from('ride_passengers')
         .select('fare_share').eq('ride_id',ride.id).eq('passenger_id',userId).maybeSingle();
       if(membershipError||!membership)throw new NotFoundException('You are not a passenger on this ride.');
-      baseAmount=Number(membership.fare_share??ride.actual_fare);
+      baseAmount=isCancellationFee?cancellationFee:Number(membership.fare_share??ride.actual_fare);
+      paymentPurpose=isCancellationFee?'cancellation_fee':'ride_fare';
       rideId=ride.id;
     }
     if(dto.rentalBookingId){
@@ -96,12 +109,18 @@ export class PaymentsService {
     const targetColumn=rideId?'ride_id':'rental_booking_id';
     const targetId=rideId||rentalBookingId;
     const {data:existingPayment,error:existingPaymentError}=await db.from('payments')
-      .select('id,status').eq('user_id',userId).eq(targetColumn,targetId)
+      .select('*').eq('user_id',userId).eq(targetColumn,targetId)
       .in('status',['pending','paid']).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if(existingPaymentError)throw new ServiceUnavailableException(existingPaymentError.message);
     if(existingPayment?.status==='paid')throw new BadRequestException('This ride or rental has already been paid.');
-    if(existingPayment?.status==='pending')throw new BadRequestException('A payment is already pending for this booking. Open payment history to review its status.');
+    if(existingPayment?.status==='pending'){
+      if(String(existingPayment.method).toLowerCase()!==String(dto.method).toLowerCase()){
+        throw new BadRequestException('A payment is already pending with '+existingPayment.method+'. Complete or ask an administrator to review that payment before changing methods.');
+      }
+      return {payment:existingPayment,alreadyPending:true,message:'Your payment is already pending. Continue with the existing payment instructions.'};
+    }
 
+    if(dto.rideId&&dto.method==='bkash'&&!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The bKash payment number is not configured yet. Add DRIVE_BKASH_NUMBER before collecting bKash payments.');
     if(dto.method!=='card'&&dto.currency!=='BDT')throw new BadRequestException('Cash, bKash and Nagad payments settle in BDT. Select BDT for payment checkout; other currencies are display estimates.');
 
     if(dto.method==='card'){
@@ -159,14 +178,19 @@ export class PaymentsService {
       user_id:userId,ride_id:rideId,rental_booking_id:rentalBookingId,
       amount:baseAmount,currency:'BDT',method,status:'pending',
       base_amount_bdt:baseAmount,exchange_rate:1,rate_fetched_at:new Date().toISOString(),
+      gateway_payload:paymentPurpose==='cancellation_fee'?{
+        purpose:'cancellation_fee',
+        fullFareBdt:Number(rideRequest?.estimated_fare||0),
+        feePercent:Number(rideRequest?.cancellation_fee_percent??20),
+      }:{},
     }).select('*').single();
     if(error||!data)throw new BadRequestException(error?.code==='23505'?'A payment is already pending for this booking.':(error?.message||'Payment intent could not be created.'));
     return {
       payment:data,originalAmountBDT:baseAmount,convertedAmount:baseAmount,currency:'BDT',
       exchangeRate:1,paymentCollected:false,gatewayConfigured:method==='cash',
       message:method==='cash'
-        ?(rideId?'Cash on Arrival selected. Pay the assigned Driver directly when the trip ends; the Driver must confirm receipt.':'Cash payment recorded as pending. The rental owner must confirm receipt.')
-        :'Submit your bKash/Nagad transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.',
+        ?(rideId?(paymentPurpose==='cancellation_fee'?'Cash cancellation fee recorded. Pay the assigned Driver; the Driver must confirm receipt.':'Cash Upon Arrival selected. Pay the assigned Driver directly when the trip ends; the Driver must confirm receipt.'):'Cash payment recorded as pending. The rental owner must confirm receipt.')
+        :(paymentPurpose==='cancellation_fee'?'Submit your bKash transaction reference for the cancellation fee. An administrator will verify it manually.':'Submit your bKash/Nagad transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.'),
     };
   }
 

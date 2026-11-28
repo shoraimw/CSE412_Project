@@ -143,3 +143,33 @@
 .safety-chat-own strong{text-align:right}
 #safetyChatStatus{max-width:340px}
 #safetyChatText:disabled{background:#f5f5f5;color:#777}
+
+/* Mandatory destination-payment dialog */
+.mandatory-payment-dialog{
+  max-height:min(86vh,760px);
+  overflow:auto;
+  padding:22px;
+  box-shadow:0 24px 80px rgba(15,23,42,.28);
+}
+.mandatory-payment-dialog::backdrop{
+  background:rgba(15,23,42,.68);
+  backdrop-filter:blur(5px);
+}
+.payment-required-banner{
+  display:flex;
+  flex-direction:column;
+  gap:5px;
+  padding:14px 16px;
+  border:1px solid #cbd5e1;
+  border-radius:12px;
+  background:#f8fafc;
+  color:#0f172a;
+}
+.payment-required-banner span{
+  font-size:.7rem;
+  font-weight:800;
+  letter-spacing:.09em;
+  text-transform:uppercase;
+}
+.payment-required-banner strong{font-size:.95rem;line-height:1.4}
+.payment-wallet-details{display:flex;flex-direction:column;gap:12px}

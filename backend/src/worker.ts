@@ -9,6 +9,7 @@ import { setDriveRuntimeConfig } from './config/runtime-config';
 declare global {
   interface Env {
     DRIVE_FARE_FINALIZATION_SECRET?: string;
+    DRIVE_BKASH_NUMBER?: string;
   }
 }
 
@@ -43,6 +44,7 @@ async function createHandler(bindings: Env) {
     sslcommerzMode: bindings.SSLCOMMERZ_MODE === 'live' ? 'live' : 'sandbox',
     drivePaymentWebhookSecret: bindings.DRIVE_PAYMENT_WEBHOOK_SECRET || '',
     driveFareFinalizationSecret: bindings.DRIVE_FARE_FINALIZATION_SECRET || '',
+    driveBkashNumber: bindings.DRIVE_BKASH_NUMBER || '',
     nodeEnv: 'production',
   });
 

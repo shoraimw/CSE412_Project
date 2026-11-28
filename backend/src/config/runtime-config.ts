@@ -9,6 +9,7 @@ export interface DriveRuntimeConfig {
   sslcommerzMode:'sandbox'|'live';
   drivePaymentWebhookSecret:string;
   driveFareFinalizationSecret:string;
+  driveBkashNumber?:string;
   nodeEnv:string;
 }
 let runtimeConfig:DriveRuntimeConfig|undefined;
@@ -25,6 +26,7 @@ export function getDriveRuntimeConfig():DriveRuntimeConfig{
     sslcommerzMode:process.env.SSLCOMMERZ_MODE==='live'?'live':'sandbox',
     drivePaymentWebhookSecret:process.env.DRIVE_PAYMENT_WEBHOOK_SECRET||'',
     driveFareFinalizationSecret:process.env.DRIVE_FARE_FINALIZATION_SECRET||'',
+    driveBkashNumber:process.env.DRIVE_BKASH_NUMBER||'',
     nodeEnv:process.env.NODE_ENV||'development',
   };
 }
