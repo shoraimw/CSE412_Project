@@ -181,6 +181,7 @@ if(!existsSync(tripMapScriptPath))failures.push('Missing reusable animated vehic
 else{
   const tripMap=readFileSync(tripMapScriptPath,'utf8');
   for(const token of ["car:'🚗'","bike:'🏍️'","cng:'🛺'",'startDemo','moveTo'])if(!tripMap.includes(token))failures.push('Vehicle map module is missing '+token+'.');
+  if(!tripMap.includes("if(status==='requested')"))failures.push('Pending ride requests must animate a nearby demo vehicle while searching for a driver.');
 }
 if(!existsSync(tripExperienceCssPath)||!readFileSync(tripExperienceCssPath,'utf8').includes('.drive-vehicle-marker'))failures.push('Missing animated trip marker styles.');
 if(!existsSync(rideNotificationsPath)||!readFileSync(rideNotificationsPath,'utf8').includes('driveNotifyRide'))failures.push('Ride event popup and sound system is missing.');
