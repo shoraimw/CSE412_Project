@@ -13,10 +13,9 @@
     const shouldScroll=box.scrollHeight-box.scrollTop-box.clientHeight<90;
     box.innerHTML=messages.length?messages.map(message=>{
       const mine=message.sender_id===currentUserId;
-      const role=message.profiles?.role;
-      const sender=mine?'You':role==='admin'?'DRIVE Admin':message.profiles?.full_name||'Customer';
+      const sender=mine?'You':mode==='admin'?'Customer':'DRIVE Admin';
       return '<div class="chat-message '+(mine?'safety-chat-own':'')+'"><strong>'+driveEscape(sender)+'</strong><p>'+driveEscape(message.body)+'</p><small>'+driveDate(message.created_at)+'</small></div>';
-    }).join(''):'<div class="empty-state">No messages yet. Tell the DRIVE safety team what happened.</div>';
+    }).join(''):'<div class="empty-state">'+(mode==='admin'?'No messages yet. Start the conversation with this customer.':'No messages yet. Tell the DRIVE safety team what happened.')+'</div>';
     if(shouldScroll||messages.length!==lastMessageCount)box.scrollTop=box.scrollHeight;
     lastMessageCount=messages.length;
   }
