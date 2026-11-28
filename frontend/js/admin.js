@@ -267,6 +267,7 @@
   }
   document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>showTab(button.dataset.tab)));
   $('refreshAdmin').addEventListener('click',()=>Promise.all([overview(),showTab(activeTab)]).catch(error=>driveToast(error.message)));
+  setInterval(()=>{if(!document.hidden&&activeTab==='safety')showTab('safety').catch(error=>driveToast(error.message));},5000);
   $('logoutButton').addEventListener('click',()=>{driveClearSession();location.href='index.html';});
   driveRequest('/users/me').then(user=>{
     if(user.role!=='admin'){driveClearSession();location.href='login.html?next=admin.html';return;}
