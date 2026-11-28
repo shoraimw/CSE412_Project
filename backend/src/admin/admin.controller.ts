@@ -10,6 +10,8 @@ import { AuthGuard } from '../auth/auth.guard';
 import { DatabaseService } from '../database/database.service';
 import { ReviewDto, ReviewPaymentDto } from '../drivers/driver.dto';
 import { TouristPlaceAdminDto } from '../tourist/tourist-admin.dto';
+import { SafetyAlertMessageDto } from '../safety/safety.dto';
+import { SafetyService } from '../safety/safety.service';
 
 type AdminRequest = Request & {
   user: { id: string; accessToken: string; role: string };
@@ -22,7 +24,7 @@ class AdminRideActionDto { @IsIn(['cancelled']) status!: 'cancelled'; @IsString(
 @Controller('admin')
 @UseGuards(AuthGuard)
 export class AdminController {
-  constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
+  constructor(@Inject(DatabaseService) private readonly db: DatabaseService, @Inject(SafetyService) private readonly safety: SafetyService) {}
 
   private check(request: AdminRequest) {
     if (request.user.role !== 'admin') {
@@ -389,6 +391,22 @@ export class AdminController {
     if (error || !data) throw new BadRequestException(error?.message || 'Safety alert is already closed or was not found.');
     await this.audit(db, request, 'safety.' + body.status, 'safety_alert', id, { status: body.status });
     return data;
+  }
+
+  @Get('safety-alerts/:id/messages')
+  async safetyAlertMessages(@Req() request: AdminRequest, @Param('id') id: string) {
+    this.client(request);
+    return this.safety.getAlertChat(request.user.id, request.user.accessToken, id, true);
+  }
+
+  @Post('safety-alerts/:id/messages')
+  async sendSafetyAlertMessage(
+    @Req() request: AdminRequest,
+    @Param('id') id: string,
+    @Body() dto: SafetyAlertMessageDto,
+  ) {
+    this.client(request);
+    return this.safety.sendAlertChatMessage(request.user.id, request.user.accessToken, id, dto.body, true);
   }
 
   @Get('payments')
