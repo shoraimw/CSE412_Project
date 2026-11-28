@@ -5,6 +5,9 @@
   let language = 'en';
   let selectedRidePlace = null;
   let pickupPoint = null;
+  let fareEstimateTimer = null;
+  let fareEstimateVersion = 0;
+  let lastFareEstimate = null;
 
   const translations = {
     en: {
@@ -23,6 +26,10 @@
       currencySet:'Display currency set to ',currencyRemain:' · Ride fares and payments remain in BDT.',
       languageSaved:'Language preference saved.',languageLocal:'Language saved for this visit. Account preference could not be updated: ',
       currencyLocal:'Saved for this visit. Account preference could not be updated: ',dateNotSet:'Date not set',savedTag:'Saved',
+      estimatedFare:'Estimated total fare',fareCalculating:'Calculating your fare…',
+      fareUnavailable:'Fare estimate unavailable. You can still request a ride; DRIVE will calculate it on the server.',
+      fareNote:'Display conversion is indicative. Ride and payment settlement remain in BDT; the final fare is confirmed after the trip.',
+      womenSafety:'Enable Women Safety for this ride',safetyNote:'Live trip monitoring and your saved safety settings continue during the journey.',
       allBangladesh:'All Bangladesh',allCategories:'All categories',searchPlaceholder:'Search a place or area…',
       details:'View details',getRide:'Get a ride',noAddress:'Location details not added yet.',
       oneCity:'A saved travel plan can include places in one city. Filter to a city or select places from the same city.',
@@ -48,6 +55,10 @@
       currencySet:'প্রদর্শনের মুদ্রা নির্ধারণ করা হয়েছে: ',currencyRemain:' · রাইডের মূল্য ও পেমেন্ট BDT-তেই থাকবে।',
       languageSaved:'ভাষার পছন্দ সংরক্ষণ করা হয়েছে।',languageLocal:'এই ভিজিটের জন্য ভাষা সংরক্ষণ করা হয়েছে। অ্যাকাউন্টে আপডেট করা যায়নি: ',
       currencyLocal:'এই ভিজিটের জন্য মুদ্রা সংরক্ষণ করা হয়েছে। অ্যাকাউন্টে আপডেট করা যায়নি: ',dateNotSet:'তারিখ নির্ধারিত নয়',savedTag:'সংরক্ষিত',
+      estimatedFare:'আনুমানিক মোট ভাড়া',fareCalculating:'ভাড়া হিসাব করা হচ্ছে…',
+      fareUnavailable:'ভাড়ার হিসাব এখন পাওয়া যাচ্ছে না। তবুও রাইড রিকোয়েস্ট করতে পারবেন; DRIVE সার্ভারে হিসাব করবে।',
+      fareNote:'অন্য মুদ্রায় দেখানো হিসাবটি আনুমানিক। রাইড ও পেমেন্ট BDT-তে হবে; যাত্রা শেষে চূড়ান্ত ভাড়া নিশ্চিত হবে।',
+      womenSafety:'এই রাইডে Women Safety চালু করুন',safetyNote:'যাত্রার সময় লাইভ ট্রিপ মনিটরিং ও সংরক্ষিত সেফটি সেটিংস চালু থাকবে।',
       allBangladesh:'সারা বাংলাদেশ',allCategories:'সব ক্যাটাগরি',searchPlaceholder:'জায়গা বা এলাকা খুঁজুন…',
       details:'বিস্তারিত দেখুন',getRide:'রাইড নিন',noAddress:'এখনো অবস্থানের বিস্তারিত যোগ করা হয়নি।',
       oneCity:'একটি ভ্রমণ পরিকল্পনায় একই শহরের জায়গা রাখা যাবে। একটি শহর বেছে নিন অথবা একই শহরের জায়গা নির্বাচন করুন।',
@@ -98,6 +109,7 @@
         driveRequest('/payments/currencies'),
         driveRequest('/payments/rates')
       ]);
+      driveStoreCurrencyRates(rates.rates || {}, rates.fetchedAt);
       const available = (catalog.currencies || CURRENCIES).filter(code => code === 'BDT' || Number(rates.rates?.[code]) > 0);
       select.innerHTML = available.map(code => '<option value="'+driveEscape(code)+'">'+driveEscape(code)+'</option>').join('');
       let preferred = profile?.preferred_currency || localStorage.getItem('drive_currency') || 'BDT';
@@ -109,6 +121,8 @@
     } catch {
       select.innerHTML = '<option value="BDT">BDT</option>';
       select.value = 'BDT';
+      localStorage.setItem('drive_currency','BDT');
+      driveStoreCurrencyRates({BDT:1},new Date().toISOString());
       $('touristCurrencyNote').textContent = t('currencyFallback');
     }
   }
@@ -253,12 +267,84 @@
   function openRideDialog(place) {
     selectedRidePlace = place;
     pickupPoint = null;
+    lastFareEstimate = null;
+    if (fareEstimateTimer) clearTimeout(fareEstimateTimer);
+    fareEstimateVersion++;
     $('ridePickupAddress').value = '';
+    $('exploreFarePreview').hidden = true;
+    $('exploreFareAmount').textContent = '—';
+    $('exploreFareDistance').textContent = '—';
+    $('exploreFareDuration').textContent = '—';
     $('rideDestinationSummary').innerHTML = '<strong>'+driveEscape(place.name)+'</strong><span>'+driveEscape(place.address||place.city)+'</span>';
     $('exploreRideMessage').textContent = '';
     const button = $('submitExploreRide');
     button.type = 'submit';button.disabled = false;button.textContent = 'Request ride';button.onclick = null;
     $('exploreRideDialog').showModal();
+  }
+
+  function renderExploreFareEstimate() {
+    if (!lastFareEstimate) return;
+    $('exploreFarePreview').hidden = false;
+    $('exploreFareAmount').textContent = driveMoney(lastFareEstimate.estimatedFare);
+    $('exploreFareDistance').textContent = Number(lastFareEstimate.estimatedDistanceKm || 0).toFixed(1) + ' km';
+    $('exploreFareDuration').textContent = Number(lastFareEstimate.estimatedDurationMinutes || 0) + ' min';
+    $('exploreFareNote').textContent = t('fareNote');
+  }
+
+  async function calculateExploreFareEstimate() {
+    if (!selectedRidePlace) return;
+    const pickupAddress = $('ridePickupAddress').value.trim();
+    if (!pickupAddress) return;
+    const place = selectedRidePlace;
+    const version = ++fareEstimateVersion;
+    $('exploreFarePreview').hidden = false;
+    $('exploreFareAmount').textContent = t('fareCalculating');
+    $('exploreFareDistance').textContent = '—';
+    $('exploreFareDuration').textContent = '—';
+    $('exploreFareNote').textContent = t('fareNote');
+    const payload = {
+      pickupAddress,
+      destinationAddress: [place.name,place.address||place.city].filter(Boolean).join(', '),
+      vehicleType: $('rideVehicleType').value,
+      routePreference: 'balanced'
+    };
+    if (pickupPoint) { payload.pickupLat = pickupPoint.lat; payload.pickupLng = pickupPoint.lng; }
+    if (place.lat !== null && place.lat !== undefined && place.lng !== null && place.lng !== undefined
+      && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
+      payload.destinationLat = Number(place.lat); payload.destinationLng = Number(place.lng);
+    }
+    try {
+      const quote = await driveRequest('/rides/estimate',{method:'POST',body:JSON.stringify(payload)});
+      if (version !== fareEstimateVersion || place !== selectedRidePlace) return;
+      lastFareEstimate = quote;
+      renderExploreFareEstimate();
+    } catch (error) {
+      if (version !== fareEstimateVersion) return;
+      lastFareEstimate = null;
+      $('exploreFareAmount').textContent = '—';
+      $('exploreFareDistance').textContent = '—';
+      $('exploreFareDuration').textContent = '—';
+      $('exploreFareNote').textContent = t('fareUnavailable') + ' ' + (error.message || '');
+    }
+  }
+
+  function scheduleExploreFareEstimate() {
+    if (fareEstimateTimer) clearTimeout(fareEstimateTimer);
+    fareEstimateVersion++;
+    if (!selectedRidePlace || !$('ridePickupAddress').value.trim()) {
+      lastFareEstimate = null;
+      $('exploreFarePreview').hidden = true;
+      return;
+    }
+    fareEstimateTimer = setTimeout(() => { void calculateExploreFareEstimate(); }, 650);
+  }
+
+  async function loadExploreSafetyPreference() {
+    if (!hasAppSession()) return;
+    try {
+      const settings = await driveRequest('/safety/settings');
+      $('exploreWomenSafety').checked = Boolean(settings.womenSafetyEnabled);
+    } catch {}
   }
 
   function photonLabel(properties) {
@@ -290,6 +376,7 @@
       pickupPoint = {lat,lng};
       $('ridePickupAddress').value = await reverseGeocode(lat,lng);
       $('exploreRideMessage').textContent = 'Pickup location selected.';
+      scheduleExploreFareEstimate();
       button.disabled = false;button.textContent = 'Use my current location';
     }, error => {
       pickupPoint = null;
@@ -297,7 +384,8 @@
       button.disabled = false;button.textContent = 'Use my current location';
     }, {enableHighAccuracy:true,timeout:12000,maximumAge:60000});
   });
-  $('ridePickupAddress').addEventListener('input', () => { pickupPoint = null; });
+  $('ridePickupAddress').addEventListener('input', () => { pickupPoint = null; scheduleExploreFareEstimate(); });
+  $('rideVehicleType').addEventListener('change', scheduleExploreFareEstimate);
 
   $('exploreRideForm').addEventListener('submit', async event => {
     event.preventDefault();
@@ -315,15 +403,23 @@
       pickupAddress,
       destinationAddress: [place.name,place.address||place.city].filter(Boolean).join(', '),
       vehicleType: $('rideVehicleType').value,
-      notes: 'Requested from Explore destination: '+place.name
+      notes: 'Requested from Explore destination: '+place.name,
+      womenSafetyPreference: $('exploreWomenSafety').checked
     };
+    if (payload.womenSafetyPreference) {
+      const safetyPoint = pickupPoint || lastFareEstimate?.pickup;
+      if (safetyPoint && Number.isFinite(Number(safetyPoint.lat)) && Number.isFinite(Number(safetyPoint.lng))) {
+        payload.safetyInitialLocation = {lat:Number(safetyPoint.lat),lng:Number(safetyPoint.lng)};
+      }
+    }
     if (pickupPoint) { payload.pickupLat = pickupPoint.lat;payload.pickupLng = pickupPoint.lng; }
-    if (Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
+    if (place.lat !== null && place.lat !== undefined && place.lng !== null && place.lng !== undefined
+      && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
       payload.destinationLat = Number(place.lat);payload.destinationLng = Number(place.lng);
     }
     try {
-      await driveRequest('/rides',{method:'POST',body:JSON.stringify(payload)});
-      $('exploreRideMessage').textContent = t('rideCreated');
+      const created = await driveRequest('/rides',{method:'POST',body:JSON.stringify(payload)});
+      $('exploreRideMessage').textContent = t('rideCreated') + (created?.estimatedFare ? ' · '+t('estimatedFare')+': '+driveMoney(created.estimatedFare) : '');
       $('exploreRideMessage').className = 'message success';
       button.type = 'button';button.disabled = false;button.textContent = 'Open My trips →';
       button.onclick = () => { location.href = 'dashboard.html'; };
@@ -378,11 +474,13 @@
     const currency = $('exploreCurrency').value;
     localStorage.setItem('drive_currency',currency);
     $('touristCurrencyNote').textContent = t('currencySet')+currency+t('currencyRemain');
+    renderExploreFareEstimate();
     const error = await savePreference('preferred_currency',currency);
     if (error) $('touristCurrencyNote').textContent = t('currencyLocal')+error.message;
   });
   $('exploreLanguage').addEventListener('change', async () => {
     applyLanguage($('exploreLanguage').value);
+    renderExploreFareEstimate();
     await Promise.all([loadPlaces(),loadPlans()]);
     const error = await savePreference('preferred_language',language);
     if (error) $('touristCurrencyNote').textContent = t('languageLocal')+error.message;
@@ -400,7 +498,7 @@
   async function init() {
     const user = await syncExploreAccount();
     applyLanguage(user?.preferred_language || localStorage.getItem('drive_language') || 'en');
-    await Promise.all([loadCurrencyPreference(user),loadPlaces(),loadPlans()]);
+    await Promise.all([loadCurrencyPreference(user),loadPlaces(),loadPlans(),loadExploreSafetyPreference()]);
     const requestedPlace = new URLSearchParams(location.search).get('ridePlace');
     if (requestedPlace) {
       const place = allPlaces.find(item=>String(item.id)===requestedPlace);
