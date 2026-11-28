@@ -53,6 +53,18 @@
     if(marker._driveDemo?.key===key)return;
     stopDemo(marker);
     if(marker._driveMoveRaf)cancelAnimationFrame(marker._driveMoveRaf);
+    if(status==='requested'){
+      const center={lat:Number(pickup.lat),lng:Number(pickup.lng)};
+      const began=performance.now(),state={key,raf:null};
+      const tick=now=>{
+        const angle=((now-began)/9000)*Math.PI*2;
+        marker.setLatLng([center.lat+Math.cos(angle)*0.0035,center.lng+Math.sin(angle)*0.0045]);
+        state.raf=requestAnimationFrame(tick);
+      };
+      marker._driveDemo=state;
+      state.raf=requestAnimationFrame(tick);
+      return;
+    }
     const inProgress=status==='in_progress'&&validPoint(destination);
     const start=inProgress
       ?{lat:Number(pickup.lat),lng:Number(pickup.lng)}

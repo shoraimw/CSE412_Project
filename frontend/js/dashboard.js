@@ -19,7 +19,7 @@
   const activeStates=['requested','matched','driver_arriving','in_progress'];
   const trackableStates=['matched','driver_arriving','in_progress'];
   let payments=[],tripMap=null,driverMarker=null,customerMarker=null,pickupMarker=null,destinationMarker=null,routeLine=null;
-  let trackedRideId=null,trackingTimer=null,paymentRide=null,pendingPaymentId=null,pendingPaymentMethod=null;
+  let trackedRideId=null,trackingTimer=null,paymentRide=null,pendingPaymentId=null,pendingPaymentMethod=null,currentTrackedRide=null;
   let trackingMapRideId=null,trackingMapFitted=false,trackingActiveRide=false,lastCustomerPosition=null,currentRides=[];
   let paymentMethods=null,paymentMethodsLoaded=false;
   const driverRatings=new Map();
@@ -59,8 +59,43 @@
       existing=L.marker([Number(point.lat),Number(point.lng)]).addTo(tripMap).bindPopup(label);
     return existing;
   }
+  function refreshSearchingMap(ride){
+    const request=ride.request||{};
+    const pickup={lat:Number(request.pickup_lat),lng:Number(request.pickup_lng)};
+    const destination={lat:Number(request.destination_lat),lng:Number(request.destination_lng)};
+    if(!window.L||!window.DriveTripMap||!DriveTripMap.validPoint(pickup)){
+      $('trackingStatus').textContent='Searching for a nearby driver. The map animation will appear when pickup coordinates are available.';
+      $('trackingBadge').textContent='Searching';
+      $('shareActiveTrip').hidden=true;
+      return;
+    }
+    initTrackingMap();
+    const vehicleType=ride.vehicleType||request.requested_vehicle||'car';
+    const key=ride.requestId||ride.id;
+    if(trackingMapRideId!==key){trackingMapRideId=key;trackingMapFitted=false;}
+    if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,pickup,'vehicle','Nearby driver · Demo',vehicleType);
+    else DriveTripMap.setIcon(driverMarker,'vehicle','Nearby driver · Demo',vehicleType);
+    DriveTripMap.startDemo(driverMarker,pickup,destination,'requested','search:'+key);
+    pickupMarker=setTrackingMarker(pickupMarker,pickup,'Passenger pickup');
+    destinationMarker=setTrackingMarker(destinationMarker,DriveTripMap.validPoint(destination)?destination:null,'Drop-off');
+    if(lastCustomerPosition){
+      if(!customerMarker)customerMarker=DriveTripMap.createMarker(tripMap,lastCustomerPosition,'person','You are here');
+      else DriveTripMap.moveTo(customerMarker,lastCustomerPosition,650);
+    }
+    if(routeLine){tripMap.removeLayer(routeLine);routeLine=null;}
+    if(DriveTripMap.validPoint(destination))routeLine=L.polyline([[pickup.lat,pickup.lng],[destination.lat,destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
+    if(!trackingMapFitted){DriveTripMap.fit(tripMap,[pickup,DriveTripMap.validPoint(destination)?destination:null,lastCustomerPosition,driverMarker?.getLatLng()]);trackingMapFitted=true;}
+    $('trackingStatus').textContent='Searching for a '+String(vehicleType).toUpperCase()+' driver. The moving vehicle is a demo animation, not a real driver location. Once a driver accepts, the map switches to that driver’s GPS when available.';
+    $('trackingBadge').textContent='Searching · Demo';
+    $('trackingBadge').className='pill warning';
+    $('shareActiveTrip').hidden=true;
+    setTimeout(()=>tripMap.invalidateSize(),100);
+  }
   async function refreshTracking(ride){
-    if(!ride?.rideId||!trackableStates.includes(ride.status))return;
+    if(!ride)return;
+    if(ride.status==='requested'&&!ride.rideId){refreshSearchingMap(ride);return;}
+    if(!ride.rideId||!trackableStates.includes(ride.status))return;
+    $('shareActiveTrip').hidden=false;
     try{
       const data=await driveRequest('/rides/'+encodeURIComponent(ride.rideId)+'/track');
       let ratingText='';
@@ -80,7 +115,8 @@
       $('trackingStatus').textContent=trackingText+(ratingText?' '+ratingText:'');
       if(!window.L||!window.DriveTripMap)return;
       initTrackingMap();
-      if(trackingMapRideId!==ride.rideId){trackingMapRideId=ride.rideId;trackingMapFitted=false;}
+      const mapKey=ride.requestId||ride.rideId;
+      if(trackingMapRideId!==mapKey){trackingMapRideId=mapKey;trackingMapFitted=false;}
       if(gpsFresh){
         if(!driverMarker)driverMarker=DriveTripMap.createMarker(tripMap,data.currentLocation,'vehicle','Driver',vehicleType);
         else{DriveTripMap.setIcon(driverMarker,'vehicle','Driver',vehicleType);DriveTripMap.moveTo(driverMarker,data.currentLocation,1100);}
@@ -109,24 +145,24 @@
     }catch(error){$('trackingStatus').textContent='Trip tracking is temporarily unavailable: '+error.message;}
   }
   function setupTracking(active){
-    const ride=active.find(r=>trackableStates.includes(r.status)&&r.rideId);
-    trackingActiveRide=Boolean(ride);
+    const ride=active.find(r=>trackableStates.includes(r.status)&&r.rideId)||active.find(r=>r.status==='requested');
+    trackingActiveRide=Boolean(ride);currentTrackedRide=ride||null;
     if(!ride){
-      $('trackingCard').hidden=true;trackedRideId=null;
+      $('trackingCard').hidden=true;trackedRideId=null;currentTrackedRide=null;
       if(trackingTimer){clearInterval(trackingTimer);trackingTimer=null;}
       if(!safetySessions.length)stopSafetyLocationWatch();
       return;
     }
     $('trackingCard').hidden=false;
-    if(trackedRideId!==ride.rideId){
-      trackedRideId=ride.rideId;trackingMapRideId=null;trackingMapFitted=false;
+    const trackingKey=ride.requestId||ride.rideId||ride.id;
+    if(trackedRideId!==trackingKey){
+      trackedRideId=trackingKey;trackingMapRideId=null;trackingMapFitted=false;
       if(trackingTimer)clearInterval(trackingTimer);
       refreshTracking(ride);
-      trackingTimer=setInterval(()=>refreshTracking(ride),10000);
+      trackingTimer=setInterval(()=>{if(currentTrackedRide)refreshTracking(currentTrackedRide);},10000);
     }else refreshTracking(ride);
     if(safetyWatchId===null)startSafetyLocationWatch();
   }
-
   function openPayment(ride,existing=null){
     paymentRide=ride||null;pendingPaymentId=existing?.id||null;pendingPaymentMethod=existing?.method||null;
     $('paymentRideSummary').textContent=ride?'Payable amount · '+driveMoney(ride.passengerFare??ride.actualFare??ride.estimatedFare):'Submit your wallet transaction ID';
@@ -213,7 +249,7 @@
     try{supportCases=await driveRequest('/support/cases');if(!Array.isArray(supportCases))supportCases=[];}catch{}
 
     for(const ride of rides){
-      const id=ride.rideId||ride.id,previous=knownRideStatuses.get(id);
+      const id=ride.requestId||ride.id||ride.rideId,previous=knownRideStatuses.get(id);
       if(!firstRideLoad&&previous&&previous!==ride.status){
         if(ride.status==='matched')window.driveNotifyRide?.(id,'driver_assigned','passenger');
         else if(ride.status==='driver_arriving')window.driveNotifyRide?.(id,'driver_arrived','passenger');
@@ -363,7 +399,7 @@
       $('safetyPreferences').innerHTML=
         '<label class="check-row"><input type="checkbox" id="womenSafetyToggle" '+(settings.womenSafetyEnabled?'checked':'')+'> Women Safety Mode</label>'+
         '<label class="check-row"><input type="checkbox" id="verifiedDriverToggle" '+(settings.preferVerifiedDrivers!==false?'checked':'')+'> Prefer verified drivers</label>'+
-        '<hr class="muted-line"><div id="safetyMonitor" class="stack"><p class="muted small">Checking active Women Safety monitoring…</p></div><strong>Trusted & emergency contacts</strong>'+
+        '<hr class="muted-line"><div id="safetyMonitor" class="stack"><p class="muted small">Checking active trip location sharing…</p></div><strong>Trusted & emergency contacts</strong>'+
         '<p class="muted small">Trusted contacts can receive your private trip link. Emergency contacts are shown after an SOS alert; you must choose to call or text them.</p>'+
         '<div id="safetyContactList" class="list"></div>'+
         '<div class="form-grid">'+
@@ -424,9 +460,9 @@
       const node=$('safetyMonitor');
       if(!node)return;
       node.innerHTML=safetySessions.length?safetySessions.map(session=>
-        '<div class="list-item"><div class="list-item-main"><strong>Women Safety monitoring · '+driveEscape(session.destination)+'</strong><small>Started '+driveEscape(driveDate(session.startedAt))+' · Expected '+driveEscape(driveDate(session.expectedArrivalAt))+'</small></div><span class="pill '+(session.status==='ACTIVE'?'success':'warning')+'">'+driveEscape(session.status)+'</span></div>'+
+        '<div class="list-item"><div class="list-item-main"><strong>Live trip location sharing · '+driveEscape(session.destination)+'</strong><small>Started '+driveEscape(driveDate(session.startedAt))+' · Expected '+driveEscape(driveDate(session.expectedArrivalAt))+'</small></div><span class="pill '+(session.status==='ACTIVE'?'success':'warning')+'">'+driveEscape(session.status)+'</span></div>'+
         (session.warnings?.length?'<div class="message warning">'+session.warnings.map(w=>driveEscape(w.message||w.type)).join(' · ')+'</div>':'')
-      ).join(''):'<div class="empty-state">No active Women Safety trip monitor.</div>';
+      ).join(''):'<div class="empty-state">No active trip location share.</div>';
       if(safetySessions.length||trackingActiveRide)startSafetyLocationWatch();
       else stopSafetyLocationWatch();
     }catch(error){throw error;}

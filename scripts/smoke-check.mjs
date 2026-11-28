@@ -181,10 +181,12 @@ if(!existsSync(tripMapScriptPath))failures.push('Missing reusable animated vehic
 else{
   const tripMap=readFileSync(tripMapScriptPath,'utf8');
   for(const token of ["car:'🚗'","bike:'🏍️'","cng:'🛺'",'startDemo','moveTo'])if(!tripMap.includes(token))failures.push('Vehicle map module is missing '+token+'.');
+  if(!tripMap.includes("if(status==='requested')"))failures.push('Pending ride requests must animate a nearby demo vehicle while searching for a driver.');
 }
 if(!existsSync(tripExperienceCssPath)||!readFileSync(tripExperienceCssPath,'utf8').includes('.drive-vehicle-marker'))failures.push('Missing animated trip marker styles.');
 if(!existsSync(rideNotificationsPath)||!readFileSync(rideNotificationsPath,'utf8').includes('driveNotifyRide'))failures.push('Ride event popup and sound system is missing.');
 if(!existsSync(passengerPagePath)||!readFileSync(passengerPagePath,'utf8').includes('id="shareActiveTrip"'))failures.push('Passenger dashboard is missing the live trip share action.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes("ride.status==='requested'"))failures.push('Passenger dashboard must show the demo driver-search animation while a ride request is pending.');
 if(!existsSync(driverPagePath)||!readFileSync(driverPagePath,'utf8').includes('id="driverTripMap"'))failures.push('Driver dashboard is missing its active trip map.');
 if(!existsSync(sharedTripPagePath)||!readFileSync(sharedTripPagePath,'utf8').includes('id="sharedTripMap"'))failures.push('Private shared-trip page is missing its map.');
 if(!existsSync(sharedTripScriptPath)||!readFileSync(sharedTripScriptPath,'utf8').includes('data.driverLocation'))failures.push('Shared-trip page must show the driver vehicle location when available.');
