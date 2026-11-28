@@ -28,6 +28,7 @@
       currencyLocal:'Saved for this visit. Account preference could not be updated: ',dateNotSet:'Date not set',savedTag:'Saved',
       estimatedFare:'Estimated total fare',fareCalculating:'Calculating your fare…',
       fareUnavailable:'Fare estimate unavailable. You can still request a ride; DRIVE will calculate it on the server.',
+      loginToEstimate:'Sign in to see a live fare estimate in your selected currency.',
       fareNote:'Display conversion is indicative. Ride and payment settlement remain in BDT; the final fare is confirmed after the trip.',
       womenSafety:'Enable Women Safety for this ride',safetyNote:'Live trip monitoring and your saved safety settings continue during the journey.',
       allBangladesh:'All Bangladesh',allCategories:'All categories',searchPlaceholder:'Search a place or area…',
@@ -57,6 +58,7 @@
       currencyLocal:'এই ভিজিটের জন্য মুদ্রা সংরক্ষণ করা হয়েছে। অ্যাকাউন্টে আপডেট করা যায়নি: ',dateNotSet:'তারিখ নির্ধারিত নয়',savedTag:'সংরক্ষিত',
       estimatedFare:'আনুমানিক মোট ভাড়া',fareCalculating:'ভাড়া হিসাব করা হচ্ছে…',
       fareUnavailable:'ভাড়ার হিসাব এখন পাওয়া যাচ্ছে না। তবুও রাইড রিকোয়েস্ট করতে পারবেন; DRIVE সার্ভারে হিসাব করবে।',
+      loginToEstimate:'নির্বাচিত মুদ্রায় লাইভ ভাড়ার হিসাব দেখতে সাইন ইন করুন।',
       fareNote:'অন্য মুদ্রায় দেখানো হিসাবটি আনুমানিক। রাইড ও পেমেন্ট BDT-তে হবে; যাত্রা শেষে চূড়ান্ত ভাড়া নিশ্চিত হবে।',
       womenSafety:'এই রাইডে Women Safety চালু করুন',safetyNote:'যাত্রার সময় লাইভ ট্রিপ মনিটরিং ও সংরক্ষিত সেফটি সেটিংস চালু থাকবে।',
       allBangladesh:'সারা বাংলাদেশ',allCategories:'সব ক্যাটাগরি',searchPlaceholder:'জায়গা বা এলাকা খুঁজুন…',
@@ -295,6 +297,15 @@
     if (!selectedRidePlace) return;
     const pickupAddress = $('ridePickupAddress').value.trim();
     if (!pickupAddress) return;
+    if (!hasAppSession()) {
+      lastFareEstimate = null;
+      $('exploreFarePreview').hidden = false;
+      $('exploreFareAmount').textContent = '—';
+      $('exploreFareDistance').textContent = '—';
+      $('exploreFareDuration').textContent = '—';
+      $('exploreFareNote').textContent = t('loginToEstimate');
+      return;
+    }
     const place = selectedRidePlace;
     const version = ++fareEstimateVersion;
     $('exploreFarePreview').hidden = false;
