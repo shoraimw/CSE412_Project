@@ -233,7 +233,7 @@
     $('copyWalletNumber').textContent='Copy bKash number';
     $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
     $('paymentWalletText').textContent=account?.number
-      ?'Send exactly '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' to '+account.number+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
+      ?'Send exactly '+driveBdtMoney(ridePaymentAmount(paymentRide,currentPayment))+' BDT to '+account.number+'. Display equivalent: '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
       :'The bKash payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
     $('paymentReferenceWrap').hidden=!wallet||hasReference||needsIntent;
     $('paymentReference').required=wallet&&!hasReference&&!needsIntent;
@@ -269,11 +269,11 @@
       $('paymentMessage').textContent='You reported that you paid '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' in cash. Waiting for your assigned Driver to confirm receipt.';
       $('paymentSubmit').hidden=true;
     }else if(needsIntent){
-      $('paymentMessage').textContent='Cash Upon Arrival: pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. Prepare the cash payment record first.';
+      $('paymentMessage').textContent='Cash Upon Arrival: pay exactly '+driveBdtMoney(ridePaymentAmount(paymentRide,currentPayment))+' BDT to your assigned Driver. Display equivalent: '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+'. Prepare the cash payment record first.';
       $('paymentSubmit').hidden=false;
       $('paymentSubmit').textContent='Prepare cash payment';
     }else{
-      $('paymentMessage').textContent='Pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. After handing over the cash, tap “I have paid cash”. Your Driver must confirm receipt.';
+      $('paymentMessage').textContent='Pay exactly '+driveBdtMoney(ridePaymentAmount(paymentRide,currentPayment))+' BDT to your assigned Driver (display equivalent: '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+'). After handing over the cash, tap “I have paid cash”. Your Driver must confirm receipt.';
       $('paymentSubmit').hidden=false;
       $('paymentSubmit').textContent='I have paid cash';
     }
