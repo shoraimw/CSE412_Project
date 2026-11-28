@@ -171,7 +171,7 @@ else{
   if(!paymentDialog.includes('id="copyWalletNumber"'))failures.push('bKash payment dialog must provide a copy-number control.');
   if(!paymentDialog.includes('paymentWalletDetails'))failures.push('Wallet payment dialog must display the configured merchant number.');
 }
-if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('Awaiting admin verification'))failures.push('Customer dashboard must show manual wallet verification status.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('A DRIVE administrator will verify the transfer manually.'))failures.push('Customer dashboard must show manual wallet verification status.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes("addEventListener('cancel',event=>event.preventDefault())"))failures.push('Customer must not be able to dismiss the mandatory destination payment dialog.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('syncMandatoryPayment(rides)'))failures.push('Customer dashboard must automatically open the required payment dialog after arrival.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('cancellationFeePercent'))failures.push('Customer cancellation UI must disclose the percentage fee before sending the request.');
