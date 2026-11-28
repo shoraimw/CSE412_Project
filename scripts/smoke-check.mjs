@@ -118,7 +118,7 @@ else{
     'private.drive_driver_confirm_cash_payment(p_payment_id uuid)',
     "p.method='cash'",
     "r.driver_id=v_driver",
-    "p.status='paid'",
+    "set status='paid'",
     "'payment_paid'",
     'security invoker',
     'grant execute on function public.drive_driver_confirm_cash_payment(uuid) to authenticated'
