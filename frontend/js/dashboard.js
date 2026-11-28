@@ -27,7 +27,7 @@
   const knownRideStatuses=new Map();let firstRideLoad=true;
 
   const statusLabel=s=>String(s||'unknown').replaceAll('_',' ');
-  const statusClass=s=>['completed','paid','approved','success'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress','new'].includes(s)?'warning':['rejected','cancelled','failed'].includes(s)?'danger':'';
+  const statusClass=s=>['completed','paid','approved','success'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress','new','awaiting_driver','admin_review'].includes(s)?'warning':['rejected','cancelled','failed'].includes(s)?'danger':'';
   const item=(title,meta,status,action='')=>'<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(title)+'</strong><small>'+driveEscape(meta)+'</small></div><div class="row-actions">'+(status?'<span class="pill '+statusClass(status)+'">'+driveEscape(statusLabel(status))+'</span>':'')+action+'</div></div>';
   const miniButton=(label,attr,id)=>'<button class="button-mini dark" '+attr+'="'+driveEscape(id)+'">'+label+'</button>';
 
@@ -49,7 +49,12 @@
       return '<span class="pill warning">Final fare pending</span>';
     const payment=paymentFor(ride);
     if(payment?.status==='paid')return '<span class="pill success">Paid</span>';
-    if(payment?.method==='cash')return '<span class="pill warning">Cash due to driver</span>';
+    if(payment?.method==='cash'){
+      const cash=payment.gateway_payload?.cashCollection||{};
+      if(cash.driverResponse==='not_received')return '<span class="pill danger">Admin reviewing cash dispute</span>';
+      if(cash.customerReportedPaid===true)return '<span class="pill warning">Awaiting driver confirmation</span>';
+      return '<span class="pill warning">Cash due to driver</span>';
+    }
     if(payment?.method==='bkash'&&payment.provider_reference)
       return '<span class="pill warning">Awaiting admin verification</span>';
     if(cancellationDue)
@@ -175,7 +180,8 @@
   }
   function openPayment(ride,existing=null){
     const activePayment=existing?.status==='failed'?null:existing;
-    const method=String(activePayment?.method||existing?.method||ride?.paymentMethod||'cash').toLowerCase();
+    // The booking choice is authoritative; an unrelated/legacy payment row must not change the selected method.
+    const method=String(ride?.paymentMethod||activePayment?.method||existing?.method||'cash').toLowerCase();
     const samePayment=paymentRide?.rideId===ride?.rideId
       &&pendingPaymentId===(activePayment?.id||null)&&pendingPaymentMethod===method;
     paymentRide=ride||null;
@@ -195,21 +201,27 @@
   function syncPaymentOptions(existing){
     const candidate=existing||payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
     const currentPayment=candidate?.status==='failed'?null:candidate;
-    const method=String($('paymentMethod').value||'cash').toLowerCase();
+    const method=String(pendingPaymentMethod||$('paymentMethod').value||paymentRide?.paymentMethod||'cash').toLowerCase();
     const wallet=['bkash','nagad'].includes(method);
     const account=paymentMethods?.walletAccounts?.[method];
     const hasReference=Boolean(currentPayment?.provider_reference);
     const needsIntent=!currentPayment?.id;
+    const cash=currentPayment?.gateway_payload?.cashCollection||{};
+
+    // Wallet controls are only rendered for an explicitly selected wallet method.
     $('paymentWalletDetails').hidden=!wallet;
     $('copyWalletNumber').hidden=!wallet;
-    $('copyWalletNumber').textContent=method==='bkash'?'Copy bKash number':'Copy Nagad number';
-    $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
-    $('paymentWalletText').textContent=account?.number
-      ?'Send exactly '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' to '+account.number+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
-      :'The '+(method==='bkash'?'bKash':'Nagad')+' payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
-    $('paymentReferenceWrap').hidden=!wallet||hasReference||needsIntent;
-    $('paymentReference').required=wallet&&!hasReference&&!needsIntent;
+    $('paymentReferenceWrap').hidden=true;
+    $('paymentReference').required=false;
+
     if(wallet){
+      $('copyWalletNumber').textContent=method==='bkash'?'Copy bKash number':'Copy Nagad number';
+      $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
+      $('paymentWalletText').textContent=account?.number
+        ?'Send exactly '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' to '+account.number+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
+        :'The '+(method==='bkash'?'bKash':'Nagad')+' payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
+      $('paymentReferenceWrap').hidden=hasReference||needsIntent;
+      $('paymentReference').required=!hasReference&&!needsIntent;
       if(hasReference){
         $('paymentMessage').textContent='Transaction ID '+currentPayment.provider_reference+' has been submitted. A DRIVE administrator will call you and verify the transfer manually. This payment window will remain until verification is complete.';
         $('paymentSubmit').hidden=true;
@@ -229,13 +241,27 @@
         $('paymentSubmit').textContent='Submit transaction ID';
         $('paymentSubmit').disabled=!account?.number;
       }
+      return;
+    }
+
+    // Cash Upon Arrival never asks for a wallet number or transaction reference.
+    $('paymentReferenceWrap').hidden=true;
+    $('paymentReference').required=false;
+    $('paymentSubmit').disabled=false;
+    if(cash.driverResponse==='not_received'){
+      $('paymentMessage').textContent='Your Driver reported that the cash was not received. DRIVE Admin has been notified and will review this payment.';
+      $('paymentSubmit').hidden=true;
+    }else if(cash.customerReportedPaid===true){
+      $('paymentMessage').textContent='You reported that you paid '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' in cash. Waiting for your assigned Driver to confirm receipt.';
+      $('paymentSubmit').hidden=true;
+    }else if(needsIntent){
+      $('paymentMessage').textContent='Cash Upon Arrival: pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. Prepare the cash payment record first.';
+      $('paymentSubmit').hidden=false;
+      $('paymentSubmit').textContent='Prepare cash payment';
     }else{
-      $('paymentReferenceWrap').hidden=true;
-      $('paymentReference').required=false;
-      $('paymentMessage').textContent='Cash Upon Arrival: pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. The Driver must confirm “Cash Received” before this window closes.';
-      $('paymentSubmit').hidden=!needsIntent;
-      $('paymentSubmit').textContent='Create cash payment';
-      $('paymentSubmit').disabled=false;
+      $('paymentMessage').textContent='Pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. After handing over the cash, tap “I have paid cash”. Your Driver must confirm receipt.';
+      $('paymentSubmit').hidden=false;
+      $('paymentSubmit').textContent='I have paid cash';
     }
   }
   $('copyWalletNumber').addEventListener('click',async()=>{
@@ -275,6 +301,15 @@
           return;
         }
         syncPaymentOptions(result.payment);
+        await load();
+        return;
+      }
+      if(method==='cash'){
+        const result=await driveRequest('/payments/'+encodeURIComponent(pendingPaymentId)+'/cash-paid',{method:'POST'});
+        if(result.payment)payments=[result.payment,...payments.filter(payment=>payment.id!==result.payment.id)];
+        $('paymentDialog').close();
+        paymentRide=null;pendingPaymentId=null;pendingPaymentMethod=null;
+        driveToast(result.message||'Your Driver has been asked to confirm the cash receipt.');
         await load();
         return;
       }
@@ -326,6 +361,7 @@
       openPayment(finalizing,null);
       $('paymentRideSummary').textContent='Destination reached · final fare is being calculated';
       $('paymentWalletDetails').hidden=true;
+      $('copyWalletNumber').hidden=true;
       $('paymentReferenceWrap').hidden=true;
       $('paymentReference').required=false;
       $('paymentSubmit').hidden=true;
@@ -337,16 +373,27 @@
       ride.status==='completed'
       ||(ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0)
     )).sort((a,b)=>new Date(b.createdAt||0).getTime()-new Date(a.createdAt||0).getTime());
-    const unpaid=candidates.find(ride=>paymentFor(ride)?.status!=='paid');
+    const unpaid=candidates.find(ride=>{
+      const payment=paymentFor(ride);
+      const cash=payment?.gateway_payload?.cashCollection||{};
+      const customerAlreadyReportedCashPaid=payment?.status==='pending'
+        &&payment.method==='cash'&&cash.customerReportedPaid===true;
+      return payment?.status!=='paid'&&!customerAlreadyReportedCashPaid;
+    });
     if(unpaid){
       const payment=paymentFor(unpaid);
       openPayment(unpaid,payment);
       return;
     }
     const currentPayment=payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
-    if($('paymentDialog').open&&currentPayment?.status==='paid'){
+    const awaitingDriverConfirmation=candidates.some(ride=>{
+      const payment=paymentFor(ride);
+      return payment?.status==='pending'&&payment.method==='cash'
+        &&payment.gateway_payload?.cashCollection?.customerReportedPaid===true;
+    });
+    if($('paymentDialog').open&&(currentPayment?.status==='paid'||awaitingDriverConfirmation)){
       $('paymentDialog').close();
-      driveToast('Payment verified. Thank you!');
+      if(currentPayment?.status==='paid')driveToast('Payment verified. Thank you!');
       paymentRide=null;pendingPaymentId=null;pendingPaymentMethod=null;
     }
   }
@@ -498,10 +545,18 @@
     $('paymentHistory').innerHTML=payments.length?payments.slice(0,8).map(payment=>{
       const refAction=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&payment.status==='pending'&&!payment.provider_reference
         ?miniButton('Add transaction ID','data-reference',payment.id):'';
+      const cash=payment.gateway_payload?.cashCollection||{};
+      const cashMeta=payment.method==='cash'&&cash.driverResponse==='not_received'
+        ?' · Driver reports cash not received; Admin notified'
+        :payment.method==='cash'&&cash.customerReportedPaid===true
+          ?' · Cash reported paid; awaiting Driver confirmation'
+          :payment.method==='cash'&&payment.status==='pending'?' · Pay the assigned Driver directly':'';
       const meta=driveDate(payment.created_at)+(payment.provider_reference?' · ID: '+payment.provider_reference:'')+
-        (payment.method==='cash'&&payment.status==='pending'?' · Pay the assigned Driver directly':'')+
-        (payment.gateway_status==='risk_hold'?' · Gateway risk review':'');
-      const status=payment.gateway_status==='risk_hold'?'risk_hold':payment.status;
+        cashMeta+(payment.gateway_status==='risk_hold'?' · Gateway risk review':'');
+      const status=payment.gateway_status==='risk_hold'?'risk_hold'
+        :payment.method==='cash'&&cash.driverResponse==='not_received'?'admin_review'
+        :payment.method==='cash'&&cash.customerReportedPaid===true&&payment.status==='pending'?'awaiting_driver'
+        :payment.status;
       const receiptAction=payment.status==='paid'?miniButton('View receipt','data-payment-result',payment.id):miniButton('View status','data-payment-result',payment.id);
       const amountText=payment.currency==='BDT'?driveMoney(payment.amount):Number(payment.amount).toFixed(2)+' '+payment.currency;
       return item(amountText+' · '+payment.method,meta,status,refAction+receiptAction);
