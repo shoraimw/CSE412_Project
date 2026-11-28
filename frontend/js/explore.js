@@ -121,6 +121,8 @@
     } catch {
       select.innerHTML = '<option value="BDT">BDT</option>';
       select.value = 'BDT';
+      localStorage.setItem('drive_currency','BDT');
+      driveStoreCurrencyRates({BDT:1},new Date().toISOString());
       $('touristCurrencyNote').textContent = t('currencyFallback');
     }
   }
@@ -307,7 +309,8 @@
       routePreference: 'balanced'
     };
     if (pickupPoint) { payload.pickupLat = pickupPoint.lat; payload.pickupLng = pickupPoint.lng; }
-    if (Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
+    if (place.lat !== null && place.lat !== undefined && place.lng !== null && place.lng !== undefined
+      && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
       payload.destinationLat = Number(place.lat); payload.destinationLng = Number(place.lng);
     }
     try {
@@ -410,7 +413,8 @@
       }
     }
     if (pickupPoint) { payload.pickupLat = pickupPoint.lat;payload.pickupLng = pickupPoint.lng; }
-    if (Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
+    if (place.lat !== null && place.lat !== undefined && place.lng !== null && place.lng !== undefined
+      && Number.isFinite(Number(place.lat)) && Number.isFinite(Number(place.lng))) {
       payload.destinationLat = Number(place.lat);payload.destinationLng = Number(place.lng);
     }
     try {
@@ -476,6 +480,7 @@
   });
   $('exploreLanguage').addEventListener('change', async () => {
     applyLanguage($('exploreLanguage').value);
+    renderExploreFareEstimate();
     await Promise.all([loadPlaces(),loadPlans()]);
     const error = await savePreference('preferred_language',language);
     if (error) $('touristCurrencyNote').textContent = t('languageLocal')+error.message;
