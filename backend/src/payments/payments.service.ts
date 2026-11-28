@@ -12,19 +12,24 @@ export class PaymentsService {
   private db(token:string){return this.database.userClient(token);}
 
   paymentMethods(){
+    const bkashNumber=String(getDriveRuntimeConfig().driveBkashNumber||'').replace(/\\s+/g,'');
     return {
       currency:'BDT',
-      demoOnly:true,
+      demoOnly:!bkashNumber,
       walletAccounts:{
-        bkash:{label:'bKash Merchant',number:'017XXXXXXXX',accountType:'Merchant'},
-        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant'},
+        bkash:{label:'bKash',number:bkashNumber,accountType:'Personal/Merchant',configured:Boolean(bkashNumber)},
+        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant',demoOnly:true},
       },
+      rideMethods:[
+        {id:'bkash',label:'bKash'},
+        {id:'cash',label:'Cash Upon Arrival'},
+      ],
       methods:[
         {id:'bkash',label:'bKash'},
         {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash on Arrival'},
       ],
-      notice:'DEMO ONLY: These are placeholder numbers, not active merchant accounts. Replace them with your verified merchant numbers before accepting real payments. Do not send real money to these placeholders.',
+      notice:bkashNumber?'bKash payment number is configured. Transfers are manually verified by a DRIVE administrator.':'bKash payment is not ready yet. Configure DRIVE_BKASH_NUMBER as a Cloudflare Worker variable before collecting bKash transfers.',
     };
   }
 
@@ -68,8 +73,8 @@ export class PaymentsService {
 
   async createIntent(userId:string,token:string,dto:CreatePaymentIntentDto,email?:string){
     if(Boolean(dto.rideId)===Boolean(dto.rentalBookingId))throw new BadRequestException('Provide exactly one rideId or rentalBookingId.');
-    if(dto.rideId&&!['bkash','nagad','cash'].includes(String(dto.method).toLowerCase())){
-      throw new BadRequestException('Academic demo ride payments support only bKash, Nagad or Cash on Arrival.');
+    if(dto.rideId&&!['bkash','cash'].includes(String(dto.method).toLowerCase())){
+      throw new BadRequestException('Ride payments support only bKash or Cash Upon Arrival.');
     }
     const db=this.db(token);
     let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null;
@@ -96,11 +101,16 @@ export class PaymentsService {
     const targetColumn=rideId?'ride_id':'rental_booking_id';
     const targetId=rideId||rentalBookingId;
     const {data:existingPayment,error:existingPaymentError}=await db.from('payments')
-      .select('id,status').eq('user_id',userId).eq(targetColumn,targetId)
+      .select('*').eq('user_id',userId).eq(targetColumn,targetId)
       .in('status',['pending','paid']).order('created_at',{ascending:false}).limit(1).maybeSingle();
     if(existingPaymentError)throw new ServiceUnavailableException(existingPaymentError.message);
     if(existingPayment?.status==='paid')throw new BadRequestException('This ride or rental has already been paid.');
-    if(existingPayment?.status==='pending')throw new BadRequestException('A payment is already pending for this booking. Open payment history to review its status.');
+    if(existingPayment?.status==='pending'){
+      if(String(existingPayment.method).toLowerCase()!==String(dto.method).toLowerCase()){
+        throw new BadRequestException('A payment is already pending with '+existingPayment.method+'. Complete or ask an administrator to review that payment before changing methods.');
+      }
+      return {payment:existingPayment,alreadyPending:true,message:'Your payment is already pending. Continue with the existing payment instructions.'};
+    }
 
     if(dto.method!=='card'&&dto.currency!=='BDT')throw new BadRequestException('Cash, bKash and Nagad payments settle in BDT. Select BDT for payment checkout; other currencies are display estimates.');
 
