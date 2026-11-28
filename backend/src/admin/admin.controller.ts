@@ -400,8 +400,8 @@ export class AdminController {
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
     if (error) throw new BadRequestException(error.message);
-    // Cash collection belongs to the assigned Driver. Admins only review
-    // submitted bKash/Nagad transaction IDs and gateway-validated risk holds.
+    // Ride cash collection belongs to the assigned Driver. Admins review
+    // submitted wallet IDs, gateway risk holds and rental cash payments.
     return (data || []).filter(payment => {
       const method=String(payment.method||'').toLowerCase();
       if(method==='cash'&&payment.ride_id)return false;
