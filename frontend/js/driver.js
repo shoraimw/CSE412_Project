@@ -2,7 +2,7 @@
   if(!driveRequireAuth('driver.html'))return;
   const $=id=>document.getElementById(id);
   const activeStates=['matched','driver_arriving','in_progress'];
-  let watchId=null,lastPosition=null,available=false,onlineIntent=false,assignedTrips=[],pendingCancellationRequests=[],locationSending=false,firstGpsFix=true,lastTripLocationSentAt=0,retryTimer=null;
+  let watchId=null,lastPosition=null,available=false,onlineIntent=false,assignedTrips=[],pendingCancellationRequests=[],pendingCashPayments=[],locationSending=false,firstGpsFix=true,lastTripLocationSentAt=0,retryTimer=null;
   const knownRideStatuses=new Map();
   const setMessage=(id,text,kind='')=>{const el=$(id);if(el){el.textContent=text;el.className='message '+kind;}};
   const stateClass=s=>['completed','approved'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
@@ -194,10 +194,11 @@
   }
 
   async function refresh(){
-    const [requestResult,trips,cancellations]=await Promise.all([
+    const [requestResult,trips,cancellations,cashPayments]=await Promise.all([
       driveRequest('/rides/open-requests').then(data=>({data:Array.isArray(data)?data:[]})).catch(error=>({error})),
       driveRequest('/rides'),
-      driveRequest('/rides/cancellation-requests')
+      driveRequest('/rides/cancellation-requests'),
+      driveRequest('/payments/driver-cash').catch(()=>[])
     ]);
     const requests=requestResult.data||[];
     const nextTrips=Array.isArray(trips)?trips:[];
@@ -208,6 +209,7 @@
     }
     assignedTrips=nextTrips;
     pendingCancellationRequests=Array.isArray(cancellations)?cancellations:[];
+    pendingCashPayments=Array.isArray(cashPayments)?cashPayments:[];
     const completedTrips=assignedTrips.filter(ride=>ride.status==='completed');
     const finalizedFares=completedTrips.filter(ride=>ride.actualFare!==null&&ride.actualFare!==undefined);
     const grossFare=finalizedFares.reduce((total,ride)=>total+Number(ride.actualFare||0),0);
@@ -245,7 +247,11 @@
       const pending=pendingCancellationRequests.find(item=>item.ride_id===ride.id);
       const cancellationNotice=pending?'<div class="message warning">Passenger cancellation request: '+driveEscape(pending.reason)+'<div class="row-actions"><button class="button-mini dark" data-cancel-response="'+driveEscape(pending.id)+'" data-approve="true">Approve</button><button class="button-mini danger" data-cancel-response="'+driveEscape(pending.id)+'" data-approve="false">Decline</button></div></div>':'';
       const fareState=status==='completed'&&finalFare==null?'<span class="pill warning">Final fare pending</span>':'';
-      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||'Pickup')+' → '+driveEscape(ride.destinationAddress||'Destination')+'</strong><small>'+driveDate(ride.createdAt)+' · '+fareText+'</small><span class="pill '+stateClass(status)+'">'+driveEscape(status.replaceAll('_',' '))+'</span>'+fareState+cancellationNotice+'</div><div class="row-actions">'+statusAction+chatAction+cancelAction+'</div></div>';
+      const cashDue=pendingCashPayments.filter(payment=>payment.ride_id===ride.id).map(payment=>
+        '<div class="message warning">Cash due from '+driveEscape(payment.passenger_name||'Passenger')+': '+driveMoney(payment.amount)+
+        ' <button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'">Confirm cash received</button></div>'
+      ).join('');
+      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||'Pickup')+' → '+driveEscape(ride.destinationAddress||'Destination')+'</strong><small>'+driveDate(ride.createdAt)+' · '+fareText+'</small><span class="pill '+stateClass(status)+'">'+driveEscape(status.replaceAll('_',' '))+'</span>'+fareState+cashDue+cancellationNotice+'</div><div class="row-actions">'+statusAction+chatAction+cancelAction+'</div></div>';
     }).join(''):'<div class="empty-state">Accepted trips will appear here.</div>';
 
     $('openRequests').querySelectorAll('[data-claim]').forEach(button=>button.addEventListener('click',async()=>{
@@ -291,15 +297,30 @@
         driveToast(result.alreadyFinalized?'Final fare is already saved.':'Final fare calculated and passenger shares updated.');
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
+    $('assignedTrips').querySelectorAll('[data-cash-payment]').forEach(button=>button.addEventListener('click',async()=>{
+      const payment=pendingCashPayments.find(item=>item.payment_id===button.dataset.cashPayment);
+      if(!payment)return;
+      if(!confirm('Confirm that you received '+driveMoney(payment.amount)+' in cash from '+(payment.passenger_name||'the passenger')+'?'))return;
+      button.disabled=true;
+      try{
+        const result=await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-received',{method:'POST'});
+        driveToast(result.message||'Cash receipt confirmed. The passenger has been notified.');
+        await refresh();
+      }catch(error){driveToast(error.message);button.disabled=false;}
+    }));
     $('assignedTrips').querySelectorAll('[data-status]').forEach(button=>button.addEventListener('click',async()=>{
       button.disabled=true;
       try{
-        await driveRequest('/rides/'+encodeURIComponent(button.dataset.status)+'/status',{method:'PATCH',body:JSON.stringify({status:button.dataset.next})});
+        const result=await driveRequest('/rides/'+encodeURIComponent(button.dataset.status)+'/status',{method:'PATCH',body:JSON.stringify({status:button.dataset.next})});
         if(button.dataset.next==='completed')window.driveArrivalNotice?.(button.dataset.status,'driver');
         await refresh();
         if(activeTrips().length){available=false;if(watchId===null)startLocationWatch(false);setPresence('On trip','Trip in progress',true);}
         else if(watchId!==null)await stopLocationWatch();
-        driveToast(button.dataset.next==='completed'?'Trip completed.':'Trip status updated.');
+        if(button.dataset.next==='completed'){
+          driveToast(result.fareFinalizationPending
+            ?'Trip completed, but payable fare is pending: '+(result.fareWarning||'Retry final fare.')
+            :'Trip completed. Payable amount: '+driveMoney(result.actualFare));
+        }else driveToast('Trip status updated.');
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
 
