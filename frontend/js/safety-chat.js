@@ -2,7 +2,7 @@
   const dialog=document.getElementById('safetyChatDialog');
   if(!dialog)return;
   const $=id=>document.getElementById(id);
-  let alertId=null,mode='customer',pollTimer=null,loading=false,lastMessageCount=-1,currentUserId=null;
+  let alertId=null,mode='customer',pollTimer=null,loading=false,lastMessageCount=-1,currentUserId=null,chatClosed=false;
 
   function route(){
     const base=mode==='admin'?'/admin/safety-alerts/':'/safety/alerts/';
@@ -27,7 +27,7 @@
       const result=await driveRequest(route());
       render(result.messages||[]);
       const status=result.alert?.status||'open';
-      const closed=['resolved','false_alarm'].includes(status);
+      const closed=['resolved','false_alarm'].includes(status);chatClosed=closed;
       $('safetyChatStatus').textContent='SOS status: '+String(status).replaceAll('_',' ')+' · '+(closed?'Read-only conversation':'Live chat with DRIVE safety support');
       $('safetyChatText').disabled=closed;
       $('safetyChatSend').disabled=closed;
@@ -40,7 +40,7 @@
   }
   async function open(id,as='customer'){
     if(!id)return;
-    alertId=id;mode=as==='admin'?'admin':'customer';lastMessageCount=-1;
+    alertId=id;mode=as==='admin'?'admin':'customer';lastMessageCount=-1;chatClosed=false;
     $('safetyChatTitle').textContent=mode==='admin'?'Chat with customer':'Chat with DRIVE admin';
     $('safetyChatStatus').textContent='Connecting to DRIVE safety support…';
     $('safetyChatMessages').innerHTML='<div class="empty-state">Loading SOS conversation…</div>';
@@ -49,9 +49,7 @@
     try{const user=await driveRequest('/users/me');currentUserId=user.id||null;}catch{currentUserId=null;}
     await refresh();
     if(pollTimer)clearInterval(pollTimer);
-    if(!['resolved','false_alarm'].includes($('safetyChatStatus').textContent.split(' · ')[0].replace('SOS status: ',''))){
-      pollTimer=setInterval(refresh,2500);
-    }
+    if(!chatClosed)pollTimer=setInterval(refresh,2500);
   }
   document.addEventListener('click',event=>{
     const button=event.target.closest('[data-safety-chat-alert]');
@@ -70,6 +68,6 @@
   });
   $('closeSafetyChat')?.addEventListener('click',()=>dialog.close());
   dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close();});
-  dialog.addEventListener('close',()=>{if(pollTimer){clearInterval(pollTimer);pollTimer=null;}alertId=null;loading=false;});
+  dialog.addEventListener('close',()=>{if(pollTimer){clearInterval(pollTimer);pollTimer=null;}alertId=null;loading=false;chatClosed=false;});
   window.DriveSafetyChat={open};
 })();
