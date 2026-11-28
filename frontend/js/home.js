@@ -74,6 +74,7 @@
     try{
       const [catalog,rates]=await Promise.all([driveRequest('/payments/currencies'),driveRequest('/payments/rates')]);
       exchangeRates={BDT:1,...(rates.rates||{})};
+      driveStoreCurrencyRates(rates.rates||{},rates.fetchedAt);
       const available=(catalog.currencies||CURRENCIES).filter(code=>Number(exchangeRates[code])>0);
       selector.innerHTML=available.map(code=>'<option value="'+driveEscape(code)+'">'+driveEscape(code)+'</option>').join('');
       const stored=localStorage.getItem('drive_currency')||'BDT';
