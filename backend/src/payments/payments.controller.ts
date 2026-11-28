@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Post, Param, Req, UseGuards, Inject, Res } from '@nestjs/common';
 import { Request, Response } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
-import { CreatePaymentIntentDto,CreatePaymentQuoteDto,SubmitPaymentReferenceDto } from './payments.dto';
+import { CreatePaymentIntentDto,CreatePaymentQuoteDto,ReportCashNotReceivedDto,SubmitPaymentReferenceDto } from './payments.dto';
 import { PaymentsService } from './payments.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
 
@@ -17,6 +17,8 @@ export class PaymentsController {
   @Post(':id/reference') @UseGuards(AuthGuard) submitReference(@Req()r:AuthRequest,@Param('id')id:string,@Body()d:SubmitPaymentReferenceDto){return this.payments.submitReference(r.user.id,r.user.accessToken,id,d.reference);}
   @Get('driver-cash') @UseGuards(AuthGuard) driverCash(@Req()r:AuthRequest){return this.payments.driverCashPayments(r.user.id,r.user.accessToken);}
   @Post(':id/cash-received') @UseGuards(AuthGuard) cashReceived(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.confirmCashReceived(r.user.id,r.user.accessToken,id);}
+  @Post(':id/cash-paid') @UseGuards(AuthGuard) cashPaid(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.reportCashPaid(r.user.id,r.user.accessToken,id);}
+  @Post(':id/cash-not-received') @UseGuards(AuthGuard) cashNotReceived(@Req()r:AuthRequest,@Param('id')id:string,@Body()d:ReportCashNotReceivedDto){return this.payments.reportCashNotReceived(r.user.id,r.user.accessToken,id,d.note);}
   @Get('me') @UseGuards(AuthGuard) history(@Req()r:AuthRequest){return this.payments.history(r.user.id,r.user.accessToken);}
   @Get(':id/status') @UseGuards(AuthGuard) status(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.paymentStatus(r.user.id,r.user.accessToken,id);}
   @Get(':id/receipt') @UseGuards(AuthGuard) receipt(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.receipt(r.user.id,r.user.accessToken,id);}

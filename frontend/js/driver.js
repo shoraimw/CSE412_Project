@@ -4,7 +4,7 @@
   const activeStates=['matched','driver_arriving','in_progress'];
   let watchId=null,lastPosition=null,available=false,onlineIntent=false,assignedTrips=[],pendingCancellationRequests=[],pendingCashPayments=[],locationSending=false,firstGpsFix=true,lastTripLocationSentAt=0,retryTimer=null;
   let driverMap=null,driverMapRideId=null,driverVehicleMarker=null,driverPickupMarker=null,driverDestinationMarker=null,driverRouteLine=null,driverMapFitted=false;
-  const knownRideStatuses=new Map(),seenRequestIds=new Set();let firstRequestLoad=true;
+  const knownRideStatuses=new Map(),seenRequestIds=new Set(),seenCashPaidReports=new Set();let firstRequestLoad=true;
   const setMessage=(id,text,kind='')=>{const el=$(id);if(el){el.textContent=text;el.className='message '+kind;}};
   const stateClass=s=>['completed','approved'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
   const activeTrips=()=>assignedTrips.filter(ride=>activeStates.includes(ride.status));
@@ -288,6 +288,12 @@
     assignedTrips=nextTrips;
     pendingCancellationRequests=Array.isArray(cancellations)?cancellations:[];
     pendingCashPayments=Array.isArray(cashPayments)?cashPayments:[];
+    for(const payment of pendingCashPayments){
+      if(payment.customer_reported_paid===true&&payment.driver_response!=='not_received'&&!seenCashPaidReports.has(payment.payment_id)){
+        seenCashPaidReports.add(payment.payment_id);
+        driveToast('Passenger says cash was paid. Please confirm whether you received it.');
+      }
+    }
     const completedTrips=assignedTrips.filter(ride=>ride.status==='completed');
     const finalizedFares=completedTrips.filter(ride=>ride.actualFare!==null&&ride.actualFare!==undefined);
     const grossFare=finalizedFares.reduce((total,ride)=>total+Number(ride.actualFare||0),0);
@@ -325,10 +331,19 @@
       const pending=pendingCancellationRequests.find(item=>item.ride_id===ride.id);
       const cancellationNotice=pending?'<div class="message warning">Passenger cancellation request: '+driveEscape(pending.reason)+'<div class="row-actions"><button class="button-mini dark" data-cancel-response="'+driveEscape(pending.id)+'" data-approve="true">Approve</button><button class="button-mini danger" data-cancel-response="'+driveEscape(pending.id)+'" data-approve="false">Decline</button></div></div>':'';
       const fareState=status==='completed'&&finalFare==null?'<span class="pill warning">Final fare pending</span>':'';
-      const cashDue=pendingCashPayments.filter(payment=>payment.ride_id===ride.id).map(payment=>
-        '<div class="message warning">Cash due from '+driveEscape(payment.passenger_name||'Passenger')+': '+driveMoney(payment.amount)+
-        ' <button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'">Confirm cash received</button></div>'
-      ).join('');
+      const cashDue=pendingCashPayments.filter(payment=>payment.ride_id===ride.id).map(payment=>{
+        const passenger=driveEscape(payment.passenger_name||'Passenger');
+        const amount=driveMoney(payment.amount);
+        if(payment.driver_response==='not_received'){
+          return '<div class="message warning">You reported that '+passenger+' did not hand over '+amount+'. DRIVE Admin has been notified; the payment remains under review.</div>';
+        }
+        if(payment.customer_reported_paid===true){
+          return '<div class="message warning"><strong>Cash confirmation required</strong><br>'+passenger+' says '+amount+' was paid. Did you receive the cash?'+
+            '<div class="row-actions" style="margin-top:8px"><button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="received">Yes, received</button>'+
+            '<button class="button-mini danger" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="not_received">No, not received</button></div></div>';
+        }
+        return '<div class="message warning">Cash due from '+passenger+': '+amount+'. Waiting for the passenger to confirm that cash was handed over.</div>';
+      }).join('');
       return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||'Pickup')+' → '+driveEscape(ride.destinationAddress||'Destination')+'</strong><small>'+driveDate(ride.createdAt)+' · '+fareText+'</small><span class="pill '+stateClass(status)+'">'+driveEscape(status.replaceAll('_',' '))+'</span>'+fareState+cashDue+cancellationNotice+'</div><div class="row-actions">'+statusAction+chatAction+cancelAction+'</div></div>';
     }).join(''):'<div class="empty-state">Accepted trips will appear here.</div>';
 
@@ -375,14 +390,19 @@
         driveToast(result.alreadyFinalized?'Final fare is already saved.':'Final fare calculated and passenger shares updated.');
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
-    $('assignedTrips').querySelectorAll('[data-cash-payment]').forEach(button=>button.addEventListener('click',async()=>{
+    $('assignedTrips').querySelectorAll('[data-cash-response]').forEach(button=>button.addEventListener('click',async()=>{
       const payment=pendingCashPayments.find(item=>item.payment_id===button.dataset.cashPayment);
       if(!payment)return;
-      if(!confirm('Confirm that you received '+driveMoney(payment.amount)+' in cash from '+(payment.passenger_name||'the passenger')+'?'))return;
+      const received=button.dataset.cashResponse==='received';
+      if(received&&!confirm('Confirm that you personally received '+driveMoney(payment.amount)+' in cash from '+(payment.passenger_name||'the passenger')+'?'))return;
+      const note=received?undefined:(prompt('Optional note for DRIVE Admin about why the cash was not received:')||'');
+      if(!received&&!confirm('Report that you did not receive '+driveMoney(payment.amount)+' from '+(payment.passenger_name||'the passenger')+'? DRIVE Admin will be notified.'))return;
       button.disabled=true;
       try{
-        const result=await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-received',{method:'POST'});
-        driveToast(result.message||'Cash receipt confirmed. The passenger has been notified.');
+        const result=received
+          ?await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-received',{method:'POST'})
+          :await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-not-received',{method:'POST',body:JSON.stringify({note})});
+        driveToast(result.message||(received?'Cash receipt confirmed.':'DRIVE Admin has been notified.'));
         await refresh();
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
@@ -420,4 +440,6 @@
   $('refreshRequests')?.addEventListener('click',()=>refresh().catch(error=>driveToast(error.message)));
   $('logoutButton')?.addEventListener('click',async()=>{if(activeTrips().length&&!confirm('You have an active trip. Logging out will stop live GPS updates. Continue?'))return;await stopLocationWatch();driveClearSession();location.href='index.html';});
   load();
+  // Keep assigned-driver cash confirmations fresh while the driver dashboard is open.
+  setInterval(()=>{if(!document.hidden)refresh().catch(error=>console.warn('DRIVE cash/payment refresh:',error.message));},5000);
 })();
