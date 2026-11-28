@@ -13,7 +13,12 @@
       failed:['Payment failed','danger','The gateway or administrator marked this payment as failed. You can retry from your trip history.'],
       refunded:['Payment refunded','success','This payment is recorded as refunded.'],
     };
-    const view=labels[status]||['Payment status: '+status,'warning','The latest payment state is shown below.'];
+    let view=labels[status]||['Payment status: '+status,'warning','The latest payment state is shown below.'];
+    if(status==='pending'&&payment.method==='cash'){
+      view=['Cash due to Driver','warning','Pay the assigned Driver directly when the trip ends. The Driver must confirm receiving the cash before this payment is marked paid.'];
+    }else if(status==='pending'&&['bkash','nagad'].includes(String(payment.method||'').toLowerCase())){
+      view=['Awaiting Admin verification','warning','Your wallet Transaction ID has been submitted. A DRIVE administrator will verify it against the merchant account before marking this payment paid.'];
+    }
     $('paymentStatusBadge').className='pill '+view[1];
     $('paymentStatusBadge').textContent=status.replaceAll('_',' ');
     $('paymentStatusTitle').textContent=view[0];
