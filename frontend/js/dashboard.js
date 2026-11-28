@@ -239,6 +239,7 @@
             }).join('');
             $('sosMessage').innerHTML=driveEscape(sos.message||'SOS recorded.')+links;
             $('sosMessage').className='message success';
+            if(sos.alert?.id){const chat=$('sosChatButton');chat.dataset.safetyChatAlert=sos.alert.id;chat.dataset.safetyChatMode='customer';chat.hidden=false;chat.textContent='Chat with DRIVE admin';}
           }catch(sosError){
             $('sosMessage').textContent='Emergency cancellation was recorded, but emergency contact details could not be loaded: '+sosError.message;
             $('sosMessage').className='message warning';
