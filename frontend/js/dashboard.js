@@ -20,6 +20,7 @@
   const trackableStates=['matched','driver_arriving','in_progress'];
   let payments=[],tripMap=null,driverMarker=null,pickupMarker=null,destinationMarker=null,routeLine=null;
   let trackedRideId=null,trackingTimer=null,paymentRide=null,pendingPaymentId=null,pendingPaymentMethod=null;
+  let paymentMethods=null,paymentMethodsLoaded=false;
   const driverRatings=new Map();
   let safetySessions=[],safetyWatchId=null,safetyLocationSending=false,safetyHeartbeatTimer=null,lastSafetyPosition=null;
   const knownRideStatuses=new Map();let firstRideLoad=true;
@@ -36,8 +37,11 @@
     const payment=paymentFor(ride);
     if(payment?.status==='paid')return '<span class="pill success">Paid</span>';
     if(payment?.status==='pending'){
+      if(payment.method==='cash')return '<span class="pill warning">Cash due to driver</span>';
       if(['bkash','nagad'].includes(String(payment.method).toLowerCase())&&!payment.provider_reference)
         return miniButton('Add transaction ID','data-reference',payment.id);
+      if(['bkash','nagad'].includes(String(payment.method).toLowerCase()))
+        return '<span class="pill warning">Awaiting admin verification</span>';
       return '<span class="pill warning">Payment pending</span>';
     }
     return miniButton(payment?.status==='failed'?'Pay again':'Pay fare','data-pay',ride.rideId);
@@ -100,15 +104,12 @@
 
   function openPayment(ride,existing=null){
     paymentRide=ride||null;pendingPaymentId=existing?.id||null;pendingPaymentMethod=existing?.method||null;
-    $('paymentRideSummary').textContent=ride?'Your passenger fare share · '+driveMoney(ride.passengerFare??ride.actualFare??ride.estimatedFare):'Submit your wallet transaction ID';
+    $('paymentRideSummary').textContent=ride?'Payable amount · '+driveMoney(ride.passengerFare??ride.actualFare??ride.estimatedFare):'Submit your wallet transaction ID';
     $('paymentMethod').value=existing?.method||'cash';
     $('paymentMethod').disabled=Boolean(existing);
-    $('paymentCurrency').value='BDT';
-    $('paymentCurrency').disabled=Boolean(existing);
     $('paymentReferenceWrap').hidden=!existing;
     $('paymentReference').required=Boolean(existing);
     $('paymentReference').value='';
-    $('paymentMessage').textContent=existing?'Enter the transaction ID from your bKash or Nagad transfer. No money is collected by DRIVE.':'Cash is confirmed by the driver/admin. bKash/Nagad references require manual review. Online card payments open the SSLCOMMERZ secure checkout.';
     $('paymentSubmit').textContent=existing?'Submit transaction ID':'Continue';
     syncPaymentOptions();
     $('paymentDialog').showModal();
@@ -116,14 +117,17 @@
   function syncPaymentOptions(){
     const method=$('paymentMethod').value;
     const wallet=['bkash','nagad'].includes(method);
-    const card=method==='card';
+    const account=paymentMethods?.walletAccounts?.[method];
     $('paymentReferenceWrap').hidden=!wallet;
     $('paymentReference').required=wallet;
-    $('paymentCurrencyWrap').hidden=!card;
-    $('paymentCurrency').required=card;
-    if(wallet)$('paymentMessage').textContent='Enter the bKash/Nagad transaction reference after transferring. An administrator must verify it in the merchant account.';
-    if(card)$('paymentMessage').textContent='You will be redirected to SSLCOMMERZ secure checkout. DRIVE will show Paid only after server-side gateway validation.';
-    if(method==='cash')$('paymentMessage').textContent='Cash is recorded as pending until the driver or administrator confirms receipt.';
+    $('paymentWalletDetails').hidden=!wallet;
+    if(wallet){
+      $('paymentWalletDetails').textContent=(account?.label||method.toUpperCase()+' Merchant')+': '+(account?.number||'Demo number unavailable')+'. DEMO ONLY — placeholder number; do not send real money. Replace it with the verified merchant number before real use.';
+      $('paymentMessage').textContent='Pay the displayed demo merchant number, then enter the Transaction ID from your bKash/Nagad receipt. An administrator will manually verify the transfer.';
+    }else{
+      $('paymentWalletDetails').textContent='';
+      $('paymentMessage').textContent='Cash on Arrival: pay the assigned Driver directly when the trip ends. The Driver will confirm receiving the cash in DRIVE.';
+    }
   }
   $('paymentMethod').addEventListener('change',syncPaymentOptions);
   $('paymentForm').addEventListener('submit',async event=>{
@@ -133,37 +137,29 @@
       if(!pendingPaymentId){
         if(!paymentRide?.rideId)throw new Error('The ride is not available for payment.');
         const method=$('paymentMethod').value;
-        const currency=method==='card'?$('paymentCurrency').value:'BDT';
-        const result=await driveRequest('/payments/intent',{method:'POST',body:JSON.stringify({rideId:paymentRide.rideId,method,currency})});
+        const result=await driveRequest('/payments/intent',{method:'POST',body:JSON.stringify({rideId:paymentRide.rideId,method,currency:'BDT'})});
         pendingPaymentId=result.payment?.id;
         pendingPaymentMethod=method;
         if(!pendingPaymentId)throw new Error('Payment intent was not created.');
-        if(method==='card'){
-          if(!result.checkoutUrl)throw new Error('SSLCOMMERZ did not return a secure checkout URL.');
-          const checkout=new URL(result.checkoutUrl);
-          if(checkout.protocol!=='https:'||!['sandbox.sslcommerz.com','securepay.sslcommerz.com'].includes(checkout.hostname)){
-            throw new Error('The gateway returned an untrusted checkout destination. Please contact DRIVE support.');
-          }
-          $('paymentMessage').textContent='Opening secure SSLCOMMERZ checkout…';
-          location.assign(checkout.toString());
-          return;
-        }
         if(['bkash','nagad'].includes(method)){
           $('paymentMethod').disabled=true;
-          $('paymentReferenceWrap').hidden=false;$('paymentReference').required=true;
-          $('paymentMessage').textContent=result.message+' Enter the transaction ID below. No money has been collected by DRIVE.';
+          $('paymentReferenceWrap').hidden=false;
+          $('paymentReference').required=true;
+          syncPaymentOptions();
           $('paymentSubmit').textContent='Submit transaction ID';
           return;
         }
-        $('paymentMessage').textContent=result.message||'Cash payment recorded as pending.';
+        $('paymentDialog').close();
+        driveToast('Cash payment selected. Pay the assigned Driver directly when the trip ends.');
+        await load();
+        return;
       }
       if(['bkash','nagad'].includes(String(pendingPaymentMethod).toLowerCase())){
         const reference=$('paymentReference').value.trim();
         if(!reference)throw new Error('Enter the transaction ID before continuing.');
         const result=await driveRequest('/payments/'+encodeURIComponent(pendingPaymentId)+'/reference',{method:'POST',body:JSON.stringify({reference})});
-        $('paymentMessage').textContent=result.message||'Transaction ID submitted for review.';
+        driveToast(result.message||'Transaction ID submitted for manual admin verification.');
       }
-      driveToast('Payment information saved.');
       $('paymentDialog').close();await load();
     }catch(error){$('paymentMessage').textContent=error.message;$('paymentMessage').className='message error';}
     finally{button.disabled=false;}
@@ -171,6 +167,10 @@
   $('closePayment').addEventListener('click',()=>$('paymentDialog').close());
 
   async function load(){
+    if(!paymentMethodsLoaded){
+      try{paymentMethods=await driveRequest('/payments/methods');}catch{}
+      paymentMethodsLoaded=true;
+    }
     try{
       const user=await driveRequest('/users/me');
       if(user.role==='admin'){location.href=driveRoleHome(user.role);return;}
@@ -298,7 +298,9 @@
     $('paymentHistory').innerHTML=payments.length?payments.slice(0,8).map(payment=>{
       const refAction=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&payment.status==='pending'&&!payment.provider_reference
         ?miniButton('Add transaction ID','data-reference',payment.id):'';
-      const meta=driveDate(payment.created_at)+(payment.provider_reference?' · ID: '+payment.provider_reference:'')+(payment.gateway_status==='risk_hold'?' · Gateway risk review':'');
+      const meta=driveDate(payment.created_at)+(payment.provider_reference?' · ID: '+payment.provider_reference:'')+
+        (payment.method==='cash'&&payment.status==='pending'?' · Pay the assigned Driver directly':'')+
+        (payment.gateway_status==='risk_hold'?' · Gateway risk review':'');
       const status=payment.gateway_status==='risk_hold'?'risk_hold':payment.status;
       const receiptAction=payment.status==='paid'?miniButton('View receipt','data-payment-result',payment.id):miniButton('View status','data-payment-result',payment.id);
       const amountText=payment.currency==='BDT'?driveMoney(payment.amount):Number(payment.amount).toFixed(2)+' '+payment.currency;
