@@ -453,14 +453,19 @@
       return;
     }
     safetyWatchId=navigator.geolocation.watchPosition(position=>{
+      const firstCustomerFix=!lastCustomerPosition;
       lastSafetyPosition={lat:position.coords.latitude,lng:position.coords.longitude};
       lastCustomerPosition=lastSafetyPosition;
       if(tripMap&&window.DriveTripMap){
         if(!customerMarker)customerMarker=DriveTripMap.createMarker(tripMap,lastCustomerPosition,'person','You are here');
         else DriveTripMap.moveTo(customerMarker,lastCustomerPosition,650);
-        if(!trackingMapFitted){DriveTripMap.fit(tripMap,[lastCustomerPosition]);trackingMapFitted=true;}
       }
       pushSafetyLocation();
+      if(firstCustomerFix&&trackingActiveRide){
+        trackingMapFitted=false;
+        const activeRide=currentRides.find(ride=>ride.rideId===trackedRideId);
+        if(activeRide)refreshTracking(activeRide);
+      }
     },error=>{
       if(safetyWatchId!==null)navigator.geolocation.clearWatch(safetyWatchId);
       safetyWatchId=null;
