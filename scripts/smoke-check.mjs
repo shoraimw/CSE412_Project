@@ -199,7 +199,7 @@ if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPa
 if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash'&&payment.ride_id)return cashDispute"))failures.push('Admin payment queue must include only Driver-reported ride cash disputes.');
 if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Only a Driver-reported cash dispute can be reviewed by Admin.'))failures.push('Admins must not review ordinary ride cash payments.');
 if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("const cashReady=payment.method==='cash'&&(!payment.ride_id||cashDispute);"))failures.push('Admin cash approval must remain limited to rental cash or a Driver-reported dispute.');
-const cashWorkflowMigrationPath=path.join(root,'supabase','migrations','20261129160000_drive_cash_customer_report_and_driver_dispute.sql');
+const cashWorkflowMigrationPath=path.join(root,'supabase','migrations','20261128203908_drive_cash_customer_report_and_driver_dispute.sql');
 if(!existsSync(cashWorkflowMigrationPath))failures.push('Missing customer cash-paid and Driver non-receipt workflow migration.');
 else{
   const cashWorkflowMigration=readFileSync(cashWorkflowMigrationPath,'utf8').toLowerCase();
