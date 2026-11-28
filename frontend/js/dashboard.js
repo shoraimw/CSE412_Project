@@ -280,8 +280,22 @@
     }
   }
   function syncMandatoryPayment(rides){
+    const finalizing=rides.filter(ride=>ride.rideId&&ride.status==='completed'
+      &&(ride.actualFare===null||ride.actualFare===undefined))
+      .sort((a,b)=>new Date(b.createdAt||0).getTime()-new Date(a.createdAt||0).getTime())[0];
+    if(finalizing){
+      openPayment(finalizing,null);
+      $('paymentRideSummary').textContent='Destination reached · final fare is being calculated';
+      $('paymentWalletDetails').hidden=true;
+      $('paymentReferenceWrap').hidden=true;
+      $('paymentReference').required=false;
+      $('paymentSubmit').hidden=true;
+      $('paymentMessage').textContent='Your destination has been reached. Please wait while the final trip amount is confirmed. This payment window cannot be dismissed.';
+      $('paymentMessage').className='message warning';
+      return;
+    }
     const candidates=rides.filter(ride=>ride.rideId&&(
-      (ride.status==='completed'&&ride.actualFare!==null&&ride.actualFare!==undefined)
+      ride.status==='completed'
       ||(ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0)
     )).sort((a,b)=>new Date(b.createdAt||0).getTime()-new Date(a.createdAt||0).getTime());
     const unpaid=candidates.find(ride=>paymentFor(ride)?.status!=='paid');
