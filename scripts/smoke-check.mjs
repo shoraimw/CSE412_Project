@@ -145,6 +145,8 @@ const driverDashboardScriptPath=path.join(frontend,'js','driver.js');
 const adminControllerPath=path.join(root,'backend','src','admin','admin.controller.ts');
 if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("number:'017XXXXXXXX'"))failures.push('bKash demo placeholder number must be configured and labelled.');
 if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("number:'018XXXXXXXX'"))failures.push('Nagad demo placeholder number must be configured and labelled.');
+if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes('Academic demo ride payments support only bKash, Nagad or Cash on Arrival.'))failures.push('Ride payment API must enforce the three academic-demo payment methods.');
+
 if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Get('driver-cash')"))failures.push('Driver cash payment listing endpoint is missing.');
 if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Post(':id/cash-received')"))failures.push('Driver cash receipt confirmation endpoint is missing.');
 if(!existsSync(customerDashboardPath))failures.push('Missing customer ride payment dialog.');
