@@ -418,10 +418,8 @@
       const to=await resolveInput('destination');
       const vehicleType=document.querySelector('input[name="vehicleType"]:checked').value;
       const womenSafetyEnabled=$('womenSafety').checked;
-      const paymentMethod=$('bookingPaymentMethod').value;
-      if(!['bkash','cash'].includes(paymentMethod))throw new Error('Choose bKash or Cash Upon Arrival before booking.');
       const body={
-        pickupAddress:from.label,destinationAddress:to.label,vehicleType,paymentMethod,
+        pickupAddress:from.label,destinationAddress:to.label,vehicleType,
         pickupLat:from.lat,pickupLng:from.lng,destinationLat:to.lat,destinationLng:to.lng,
         isShared:$('sharedRide').checked,womenSafetyPreference:womenSafetyEnabled,
         routePreference:'balanced',seatsRequested:1
