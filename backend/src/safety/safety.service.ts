@@ -3,6 +3,7 @@ import {createHash,randomBytes,randomUUID} from 'crypto';
 import {DatabaseService} from '../database/database.service';
 import {CreateSafetyTripDto,GeoPointDto,SafetyContactDto,SafetySettingsDto,SosDto} from './safety.dto';
 type Contact={id:string;name:string;phone:string;relation:string};
+type Role='passenger'|'driver'|'vehicle_owner'|'admin';
 type Warning={id:string;type:'ROUTE_DEVIATION'|'UNEXPECTED_DELAY';message:string;createdAt:string};
 function segmentDistance(point:GeoPointDto,start:GeoPointDto,end:GeoPointDto){const mean=((point.lat+start.lat+end.lat)/3)*Math.PI/180,sx=111320*Math.cos(mean),sy=110540,px=(point.lng-start.lng)*sx,py=(point.lat-start.lat)*sy,bx=(end.lng-start.lng)*sx,by=(end.lat-start.lat)*sy,l=bx*bx+by*by,t=l===0?0:Math.max(0,Math.min(1,(px*bx+py*by)/l));return Math.sqrt((px-t*bx)**2+(py-t*by)**2);}
 @Injectable()
@@ -16,6 +17,55 @@ export class SafetyService{
  async startTrip(userId:string,token:string,dto:CreateSafetyTripDto){const now=new Date(),expected=new Date(now.getTime()+dto.estimatedDurationMinutes*60000);const point=dto.initialLocation;const payload={user_id:userId,destination:dto.destination.trim(),started_at:now.toISOString(),expected_arrival_at:expected.toISOString(),status:'ACTIVE',current_lat:point?.lat??null,current_lng:point?.lng??null,planned_route:dto.plannedRoute||[],warnings:[]};const {data,error}=await this.db(token).from('safety_trip_sessions').insert(payload).select('*').single();if(error||!data)throw new BadRequestException(error?.message||'Safety trip could not be started.');if(point)await this.db(token).from('safety_trip_locations').insert({safety_trip_id:data.id,user_id:userId,latitude:point.lat,longitude:point.lng});return {trip:this.formatTrip(data),monitoring:{routeDeviationEnabled:(dto.plannedRoute||[]).length>=2,routeDeviationThresholdMeters:500,delayGraceMinutes:10},note:(dto.plannedRoute||[]).length>=2?'Route deviation monitoring is enabled.':'Delay monitoring is enabled; add at least two planned route coordinates for deviation monitoring.'};}
  async getActiveTrips(userId:string,token:string){const db=this.db(token);const {data,error}=await db.from('safety_trip_sessions').select('*').eq('user_id',userId).neq('status','COMPLETED').order('started_at',{ascending:false});if(error)throw new ServiceUnavailableException(error.message);const trips=data||[];for(const trip of trips){const hasStarted=await this.tripHasStarted(db,trip);if(trip.status==='ACTIVE'&&hasStarted&&Date.now()>new Date(trip.expected_arrival_at).getTime()+10*60000){const warnings=[...(trip.warnings||[])];if(!warnings.some((w:any)=>w.type==='UNEXPECTED_DELAY'))warnings.push({id:randomUUID(),type:'UNEXPECTED_DELAY',message:'The trip is more than 10 minutes past its estimated arrival time.',createdAt:new Date().toISOString()});await db.from('safety_trip_sessions').update({status:'DELAYED',warnings,updated_at:new Date().toISOString()}).eq('id',trip.id).eq('user_id',userId);trip.status='DELAYED';trip.warnings=warnings;}}return trips.map(x=>this.formatTrip(x));}
  async shareTrip(userId:string,token:string,tripId:string,contactIds:string[]){const db=this.db(token);const {data:trip,error:te}=await db.from('safety_trip_sessions').select('id,status').eq('id',tripId).eq('user_id',userId).maybeSingle();if(te||!trip)throw new NotFoundException('Trip not found.');if(trip.status==='COMPLETED')throw new BadRequestException('Completed trips cannot be shared.');const {data:contacts,error:ce}=await db.from('trusted_contacts').select('id,contact_name,phone').eq('user_id',userId).eq('contact_type','trusted').in('id',contactIds);if(ce||!contacts?.length)throw new BadRequestException('Select at least one saved trusted contact.');const shareToken=randomBytes(32).toString('hex');const tokenHash=createHash('sha256').update(shareToken).digest('hex');const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();const {error:ie}=await db.from('trip_shares').insert({safety_trip_id:tripId,user_id:userId,token_hash:tokenHash,contact_ids:contacts.map(x=>x.id),expires_at:expiresAt});if(ie)throw new BadRequestException(ie.message);return {shareToken,expiresAt,sharedContacts:contacts.map(x=>({id:x.id,name:x.contact_name,phone:x.phone})),notificationDelivery:'SIMULATED_ONLY',message:'A private live-trip link was created. SMS or WhatsApp delivery is not configured.'};}
+ async shareRide(userId:string,token:string,rideId:string,role:Role){
+  if(role!=='passenger')throw new ForbiddenException('Only the passenger can create a private trip-sharing link.');
+  const db=this.db(token);
+  const {data:ride,error:rideError}=await db.from('rides')
+    .select('id,request_id,status,started_at,ride_requests!inner(passenger_id,destination_label,estimated_duration_minutes)')
+    .eq('id',rideId).maybeSingle();
+  if(rideError||!ride)throw new NotFoundException('Ride not found.');
+  const request=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
+  if(!request||request.passenger_id!==userId)throw new ForbiddenException('Only the passenger on this ride can share its location.');
+  if(!['matched','driver_arriving','in_progress'].includes(ride.status))throw new BadRequestException('Only an active accepted ride can be shared.');
+  const {data:existing,error:sessionError}=await db.from('safety_trip_sessions')
+    .select('id,status').eq('user_id',userId).eq('ride_request_id',ride.request_id).maybeSingle();
+  if(sessionError)throw new ServiceUnavailableException(sessionError.message);
+  const now=new Date();
+  const duration=Math.max(1,Number(request.estimated_duration_minutes||30));
+  const sessionPayload={
+    user_id:userId,ride_id:ride.id,ride_request_id:ride.request_id,
+    destination:String(request.destination_label||'Your destination'),
+    started_at:ride.started_at||now.toISOString(),
+    expected_arrival_at:new Date(now.getTime()+(duration+10)*60000).toISOString(),
+    status:'ACTIVE'
+  };
+  let safetyTripId=existing?.id;
+  if(existing){
+    if(existing.status==='COMPLETED'){
+      const {error}=await db.from('safety_trip_sessions').update(sessionPayload).eq('id',existing.id).eq('user_id',userId);
+      if(error)throw new BadRequestException(error.message);
+    }else if(!ride.started_at&&ride.status!=='in_progress'){
+      // Keep the session attached to the ride; the ride-start trigger resets the ETA.
+      const {error}=await db.from('safety_trip_sessions').update({ride_id:ride.id}).eq('id',existing.id).eq('user_id',userId);
+      if(error)throw new BadRequestException(error.message);
+    }
+  }else{
+    const {data:created,error}=await db.from('safety_trip_sessions').insert(sessionPayload).select('id').single();
+    if(error||!created)throw new BadRequestException(error?.message||'Trip-sharing session could not be created.');
+    safetyTripId=created.id;
+  }
+  const shareToken=randomBytes(32).toString('hex');
+  const tokenHash=createHash('sha256').update(shareToken).digest('hex');
+  const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
+  const {error:shareError}=await db.from('trip_shares').insert({
+    safety_trip_id:safetyTripId,user_id:userId,token_hash:tokenHash,contact_ids:[],expires_at:expiresAt
+  });
+  if(shareError)throw new BadRequestException(shareError.message);
+  return {
+    safetyTripId,shareToken,expiresAt,notificationDelivery:'USER_ACTION_REQUIRED',
+    message:'A private trip link is ready. Copy it and send it to a trusted contact. Location sharing stops when the ride ends or the link expires.'
+  };
+ }
  async getSharedTrip(token:string){if(!/^[a-f0-9]{64}$/i.test(token))throw new NotFoundException('This trip-sharing link is invalid or expired.');const tokenHash=createHash('sha256').update(token).digest('hex');const {data,error}=await this.database.publicClient().rpc('drive_get_shared_trip',{p_token_hash:tokenHash});if(error||!data)throw new NotFoundException('This trip-sharing link is invalid or expired.');return data;}
  async updateLocation(userId:string,token:string,tripId:string,point:GeoPointDto){const db=this.db(token);const {data:trip,error}=await db.from('safety_trip_sessions').select('*').eq('id',tripId).eq('user_id',userId).maybeSingle();if(error||!trip)throw new NotFoundException('Trip not found.');if(trip.status==='COMPLETED')throw new BadRequestException('This trip has already been completed.');const hasStarted=await this.tripHasStarted(db,trip);const route=(trip.planned_route||[]) as GeoPointDto[];const warnings=[...(trip.warnings||[])];if(hasStarted&&route.length>=2){let min=Infinity;for(let i=0;i<route.length-1;i++)min=Math.min(min,segmentDistance(point,route[i],route[i+1]));if(min>500&&!warnings.some((w:any)=>w.type==='ROUTE_DEVIATION'&&Date.now()-new Date(w.createdAt).getTime()<5*60000))warnings.push({id:randomUUID(),type:'ROUTE_DEVIATION',message:'Current location is more than 500 metres from the planned route.',createdAt:new Date().toISOString()});}let status=trip.status;if(status==='ACTIVE'&&hasStarted&&Date.now()>new Date(trip.expected_arrival_at).getTime()+10*60000){status='DELAYED';warnings.push({id:randomUUID(),type:'UNEXPECTED_DELAY',message:'The trip is more than 10 minutes past its estimated arrival time.',createdAt:new Date().toISOString()});}const now=new Date().toISOString();const {data:updated,error:ue}=await db.from('safety_trip_sessions').update({current_lat:point.lat,current_lng:point.lng,warnings,status,updated_at:now}).eq('id',tripId).eq('user_id',userId).select('*').single();if(ue||!updated)throw new BadRequestException(ue?.message||'Location update failed.');const {error:le}=await db.from('safety_trip_locations').insert({safety_trip_id:tripId,user_id:userId,latitude:point.lat,longitude:point.lng});if(le)throw new BadRequestException(le.message);return {trip:this.formatTrip(updated),latestWarnings:warnings.slice(-3)};}
  async completeTrip(userId:string,token:string,tripId:string){const {data,error}=await this.db(token).from('safety_trip_sessions').update({status:'COMPLETED',updated_at:new Date().toISOString()}).eq('id',tripId).eq('user_id',userId).select('*').maybeSingle();if(error||!data)throw new NotFoundException('Trip not found.');return {message:'Trip marked as completed.',trip:this.formatTrip(data)};}

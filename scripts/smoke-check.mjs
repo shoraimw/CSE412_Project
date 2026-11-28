@@ -166,6 +166,33 @@ if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').i
 
 
 
+// Demo ride tracking, vehicle-aware animation, in-app alerts and private trip sharing.
+const tripMapScriptPath=path.join(frontend,'js','trip-map.js');
+const tripExperienceCssPath=path.join(frontend,'css','trip-experience.css');
+const rideNotificationsPath=path.join(frontend,'js','ride-notifications.js');
+const sharedTripScriptPath=path.join(frontend,'js','shared-trip.js');
+const sharedTripPagePath=path.join(frontend,'shared-trip.html');
+const passengerPagePath=path.join(frontend,'dashboard.html');
+const driverPagePath=path.join(frontend,'driver.html');
+const safetyServicePath=path.join(root,'backend','src','safety','safety.service.ts');
+const safetyControllerPath=path.join(root,'backend','src','safety','safety.controller.ts');
+const tripTrackingMigrationPath=path.join(root,'supabase','migrations','20261129150000_drive_demo_trip_tracking_and_share.sql');
+if(!existsSync(tripMapScriptPath))failures.push('Missing reusable animated vehicle map module.');
+else{
+  const tripMap=readFileSync(tripMapScriptPath,'utf8');
+  for(const token of ["car:'🚗'","bike:'🏍️'","cng:'🛺'",'startDemo','moveTo'])if(!tripMap.includes(token))failures.push('Vehicle map module is missing '+token+'.');
+}
+if(!existsSync(tripExperienceCssPath)||!readFileSync(tripExperienceCssPath,'utf8').includes('.drive-vehicle-marker'))failures.push('Missing animated trip marker styles.');
+if(!existsSync(rideNotificationsPath)||!readFileSync(rideNotificationsPath,'utf8').includes('driveNotifyRide'))failures.push('Ride event popup and sound system is missing.');
+if(!existsSync(passengerPagePath)||!readFileSync(passengerPagePath,'utf8').includes('id="shareActiveTrip"'))failures.push('Passenger dashboard is missing the live trip share action.');
+if(!existsSync(driverPagePath)||!readFileSync(driverPagePath,'utf8').includes('id="driverTripMap"'))failures.push('Driver dashboard is missing its active trip map.');
+if(!existsSync(sharedTripPagePath)||!readFileSync(sharedTripPagePath,'utf8').includes('id="sharedTripMap"'))failures.push('Private shared-trip page is missing its map.');
+if(!existsSync(sharedTripScriptPath)||!readFileSync(sharedTripScriptPath,'utf8').includes('data.driverLocation'))failures.push('Shared-trip page must show the driver vehicle location when available.');
+if(!existsSync(safetyServicePath)||!readFileSync(safetyServicePath,'utf8').includes('async shareRide('))failures.push('Backend private trip-sharing endpoint is missing.');
+if(!existsSync(safetyControllerPath)||!readFileSync(safetyControllerPath,'utf8').includes("@Post('rides/:rideId/share')"))failures.push('Backend route for creating a trip-share link is missing.');
+if(!existsSync(demoRidesServicePath)||!readFileSync(demoRidesServicePath,'utf8').includes('vehicleType:request.requested_vehicle'))failures.push('Ride tracking API must return the requested vehicle type.');
+if(!existsSync(tripTrackingMigrationPath)||!readFileSync(tripTrackingMigrationPath,'utf8').includes("'driverLocation'"))failures.push('Shared-trip database function must expose the current driver marker.');
+
 // Keep ride cancellation on the audited role-checked RPC path.
 const ridesServicePath=path.join(root,'backend','src','rides','rides.service.ts');
 const driverUiPath=path.join(frontend,'js','driver.js');
