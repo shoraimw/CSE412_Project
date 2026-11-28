@@ -3,10 +3,70 @@
   const $=id=>document.getElementById(id);
   const activeStates=['matched','driver_arriving','in_progress'];
   let watchId=null,lastPosition=null,available=false,onlineIntent=false,assignedTrips=[],pendingCancellationRequests=[],pendingCashPayments=[],locationSending=false,firstGpsFix=true,lastTripLocationSentAt=0,retryTimer=null;
-  const knownRideStatuses=new Map();
+  let driverMap=null,driverMapRideId=null,driverVehicleMarker=null,driverPickupMarker=null,driverDestinationMarker=null,driverRouteLine=null,driverMapFitted=false;
+  const knownRideStatuses=new Map(),seenRequestIds=new Set();let firstRequestLoad=true;
   const setMessage=(id,text,kind='')=>{const el=$(id);if(el){el.textContent=text;el.className='message '+kind;}};
   const stateClass=s=>['completed','approved'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
   const activeTrips=()=>assignedTrips.filter(ride=>activeStates.includes(ride.status));
+  function initDriverMap(){
+    if(driverMap||!window.L)return;
+    driverMap=L.map('driverTripMap',{zoomControl:true}).setView([23.8103,90.4125],12);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(driverMap);
+  }
+  function updateDriverMapFromPosition(position){
+    if(!driverMap||!driverVehicleMarker||!window.DriveTripMap)return;
+    const point={lat:position.coords.latitude,lng:position.coords.longitude};
+    DriveTripMap.moveTo(driverVehicleMarker,point,650);
+    $('driverTrackingStatus').textContent='Your GPS location is live. The map shows your vehicle, passenger pickup and destination.';
+  }
+  async function refreshDriverTracking(){
+    const ride=activeTrips()[0];
+    if(!ride){
+      $('driverTrackingCard').hidden=true;driverMapRideId=null;driverMapFitted=false;
+      return;
+    }
+    $('driverTrackingCard').hidden=false;
+    if(!window.L||!window.DriveTripMap){$('driverTrackingStatus').textContent='Map library is unavailable.';return;}
+    initDriverMap();
+    if(driverMapRideId!==ride.id){
+      driverMapRideId=ride.id;driverMapFitted=false;
+      driverVehicleMarker=DriveTripMap.removeMarker(driverMap,driverVehicleMarker);
+      driverPickupMarker=DriveTripMap.removeMarker(driverMap,driverPickupMarker);
+      driverDestinationMarker=DriveTripMap.removeMarker(driverMap,driverDestinationMarker);
+      if(driverRouteLine){driverMap.removeLayer(driverRouteLine);driverRouteLine=null;}
+    }
+    try{
+      const data=await driveRequest('/rides/'+encodeURIComponent(ride.id)+'/track');
+      const localTime=Number(lastPosition?.timestamp||0);
+      const localFresh=Boolean(lastPosition&&Date.now()-localTime<120000);
+      const serverTime=data.currentLocation?.updatedAt?new Date(data.currentLocation.updatedAt).getTime():0;
+      const serverFresh=Boolean(data.currentLocation&&Number.isFinite(serverTime)&&Date.now()-serverTime<120000);
+      const current=localFresh
+        ?{lat:lastPosition.coords.latitude,lng:lastPosition.coords.longitude}
+        :serverFresh?data.currentLocation:null;
+      const vehicleType=ride.vehicleType||data.vehicleType||'car';
+      if(current){
+        if(!driverVehicleMarker)driverVehicleMarker=DriveTripMap.createMarker(driverMap,current,'vehicle','Your vehicle',vehicleType);
+        else{DriveTripMap.setIcon(driverVehicleMarker,'vehicle','Your vehicle',vehicleType);DriveTripMap.moveTo(driverVehicleMarker,current,900);}
+        $('driverTrackingStatus').textContent='GPS LIVE · Your current location is updating on the map.';
+      }else{
+        if(!driverVehicleMarker)driverVehicleMarker=DriveTripMap.createMarker(driverMap,data.pickup||data.destination,'vehicle','Your vehicle · Demo',vehicleType);
+        else DriveTripMap.setIcon(driverVehicleMarker,'vehicle','Your vehicle · Demo',vehicleType);
+        DriveTripMap.startDemo(driverVehicleMarker,data.pickup,data.destination,data.status,ride.id+':'+data.status);
+        $('driverTrackingStatus').textContent='DEMO ANIMATION · The vehicle marker is moving for the university demo until GPS is available.';
+      }
+      if(data.pickup){
+        if(!driverPickupMarker)driverPickupMarker=DriveTripMap.createMarker(driverMap,data.pickup,'pickup','Passenger pickup');
+      }
+      if(data.destination){
+        if(!driverDestinationMarker)driverDestinationMarker=DriveTripMap.createMarker(driverMap,data.destination,'destination','Destination');
+      }
+      if(driverRouteLine){driverMap.removeLayer(driverRouteLine);driverRouteLine=null;}
+      if(data.pickup&&data.destination)driverRouteLine=L.polyline([[data.pickup.lat,data.pickup.lng],[data.destination.lat,data.destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(driverMap);
+      if(!driverMapFitted){DriveTripMap.fit(driverMap,[current,data.pickup,data.destination]);driverMapFitted=true;}
+      setTimeout(()=>driverMap.invalidateSize(),100);
+    }catch(error){$('driverTrackingStatus').textContent='Trip map is temporarily unavailable: '+error.message;}
+  }
   const setPresence=(label,buttonText,disabled=false)=>{
     $('presenceLabel').textContent=label;
     $('onlineToggle').textContent=buttonText;
@@ -145,6 +205,7 @@
     setMessage('gpsMessage','Requesting GPS permission…');
     watchId=navigator.geolocation.watchPosition(async position=>{
       lastPosition=position;
+      updateDriverMapFromPosition(position);
       const onTrip=activeTrips().length>0;
       if(onTrip){available=false;onlineIntent=false;}
       try{
@@ -202,9 +263,26 @@
     ]);
     const requests=requestResult.data||[];
     const nextTrips=Array.isArray(trips)?trips:[];
+    const requestIds=requests.map(request=>String(request.requestId||request.id||'')).filter(Boolean);
+    if(firstRequestLoad){requestIds.forEach(id=>seenRequestIds.add(id));firstRequestLoad=false;}
+    else requests.forEach(request=>{
+      const id=String(request.requestId||request.id||'');
+      if(id&&!seenRequestIds.has(id)){
+        seenRequestIds.add(id);
+        window.driveNotifyRide?.(id,'new_request','driver',{
+          title:'New '+String(request.vehicleType||request.requested_vehicle||'ride').toUpperCase()+' request',
+          message:'A new passenger request is available. Review the pickup and accept it if you are ready.',
+          icon:'🚘'
+        });
+      }
+    });
     for(const ride of nextTrips){
       const previous=knownRideStatuses.get(ride.id);
-      if(previous==='in_progress'&&ride.status==='completed')window.driveArrivalNotice?.(ride.id,'driver');
+      if(previous&&previous!==ride.status){
+        if(ride.status==='driver_arriving')window.driveNotifyRide?.(ride.id,'driver_arrived','driver',{title:'Pickup reached',message:'You have marked that you arrived at the passenger pickup point.',icon:'📍'});
+        else if(ride.status==='in_progress')window.driveNotifyRide?.(ride.id,'trip_started','driver',{title:'Trip started',message:'Your passenger journey is now in progress.',icon:'🛣️'});
+        else if(ride.status==='completed')window.driveArrivalNotice?.(ride.id,'driver');
+      }
       knownRideStatuses.set(ride.id,ride.status);
     }
     assignedTrips=nextTrips;
@@ -324,6 +402,7 @@
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
 
+    await refreshDriverTracking();
     if(activeTrips().length){
       available=false;
       if(watchId===null)startLocationWatch(false);
