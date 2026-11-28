@@ -180,3 +180,7 @@
 .brand-logo{display:block;width:148px;height:46px;object-fit:contain;object-position:left center}
 .auth-aside .brand-logo{width:172px;height:54px}
 @media(max-width:760px){.brand-logo{width:126px;height:40px}.auth-aside .brand-logo{width:160px;height:52px}}
+
+
+/* Author display rules must never override the native hidden attribute. */
+[hidden]{display:none !important}
