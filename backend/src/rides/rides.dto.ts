@@ -4,6 +4,7 @@ export class CreateRideDto{
  @IsString()@MaxLength(160)pickupAddress!:string;
  @IsString()@MaxLength(160)destinationAddress!:string;
  @IsIn(['car','bike','cng'])vehicleType!:'car'|'bike'|'cng';
+ @IsOptional()@IsIn(['bkash','cash'])paymentMethod?:'bkash'|'cash';
  @IsOptional()@IsBoolean()isShared?:boolean;
  @IsOptional()@IsBoolean()womenSafetyPreference?:boolean;
  @IsOptional()@ValidateNested()@Type(()=>RideLocationDto)safetyInitialLocation?:RideLocationDto;
