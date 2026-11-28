@@ -161,6 +161,8 @@ if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').inc
 
 if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Get('driver-cash')"))failures.push('Driver cash payment listing endpoint is missing.');
 if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Post(':id/cash-received')"))failures.push('Driver cash receipt confirmation endpoint is missing.');
+if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Post(':id/cash-paid')"))failures.push('Customer cash-paid report endpoint is missing.');
+if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8').includes("@Post(':id/cash-not-received')"))failures.push('Driver cash non-receipt report endpoint is missing.');
 if(!existsSync(customerDashboardPath))failures.push('Missing customer ride payment dialog.');
 else{
   const paymentDialog=readFileSync(customerDashboardPath,'utf8').split('<dialog id="paymentDialog"')[1]?.split('</dialog>')[0]||'';
@@ -174,6 +176,10 @@ else{
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('Awaiting admin verification'))failures.push('Customer dashboard must show manual wallet verification status.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes("addEventListener('cancel',event=>event.preventDefault())"))failures.push('Customer must not be able to dismiss the mandatory destination payment dialog.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('syncMandatoryPayment(rides)'))failures.push('Customer dashboard must automatically open the required payment dialog after arrival.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('/cash-paid'))failures.push('Customer must be able to report that cash was handed to the Driver.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('I have paid cash'))failures.push('Cash Upon Arrival must show a customer-paid confirmation action.');
+const paymentCssPath=path.join(frontend,'css','drive.css');
+if(!existsSync(paymentCssPath)||!readFileSync(paymentCssPath,'utf8').includes('[hidden]{display:none !important}'))failures.push('Hidden payment controls must remain hidden despite component display styles.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('cancellationFeePercent'))failures.push('Customer cancellation UI must disclose the percentage fee before sending the request.');
 const bookingPagePath=path.join(frontend,'index.html');
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('id="bookingPaymentMethod"'))failures.push('Ride booking must ask the customer to choose a payment method.');
@@ -188,9 +194,19 @@ else{
 }
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/payments/driver-cash'))failures.push('Driver dashboard must list pending cash collections.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-received'))failures.push('Driver dashboard must confirm cash received.');
-if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash'&&payment.ride_id)return false"))failures.push('Admin payment review queue must exclude cash collections.');
-if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Ride cash payments must be confirmed by the assigned Driver'))failures.push('Admins must not mark driver-collected cash as paid.');
-if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("const cashReady=payment.method==='cash'&&!payment.ride_id;"))failures.push('Rental cash review must remain separate from ride cash collection.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-not-received'))failures.push('Driver dashboard must report cash not received.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('customer_reported_paid===true'))failures.push('Driver cash prompt must wait for the customer paid report.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash'&&payment.ride_id)return cashDispute"))failures.push('Admin payment queue must include only Driver-reported ride cash disputes.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Only a Driver-reported cash dispute can be reviewed by Admin.'))failures.push('Admins must not review ordinary ride cash payments.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("const cashReady=payment.method==='cash'&&(!payment.ride_id||cashDispute);"))failures.push('Admin cash approval must remain limited to rental cash or a Driver-reported dispute.');
+const cashWorkflowMigrationPath=path.join(root,'supabase','migrations','20261129160000_drive_cash_customer_report_and_driver_dispute.sql');
+if(!existsSync(cashWorkflowMigrationPath))failures.push('Missing customer cash-paid and Driver non-receipt workflow migration.');
+else{
+  const cashWorkflowMigration=readFileSync(cashWorkflowMigrationPath,'utf8').toLowerCase();
+  for(const token of ['private.drive_customer_report_cash_paid','private.drive_driver_cash_payments()','private.drive_driver_report_cash_not_received','customerreportedpaid','driverresponse','cash payment dispute requires review']){
+    if(!cashWorkflowMigration.includes(token.toLowerCase()))failures.push('Cash confirmation migration is missing '+token+'.');
+  }
+}
 
 
 
