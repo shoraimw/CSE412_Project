@@ -351,6 +351,37 @@ export class PaymentsService {
     };
   }
 
+  async reportCashPaid(userId:string,token:string,paymentId:string){
+    const db=this.db(token);
+    const {data:result,error}=await db.rpc('drive_customer_report_cash_paid',{p_payment_id:paymentId});
+    if(error||!result)throw new BadRequestException(error?.message||'Cash payment report could not be submitted.');
+    const {data:payment,error:readError}=await db.from('payments').select('*')
+      .eq('id',paymentId).eq('user_id',userId).maybeSingle();
+    if(readError||!payment)throw new NotFoundException('Cash payment record not found.');
+    return {
+      payment,
+      message:result.alreadyReported
+        ?'You already reported this cash payment. Waiting for the assigned Driver to confirm receipt.'
+        :'Your cash payment report was sent. The assigned Driver has been asked to confirm receipt.',
+    };
+  }
+
+  async reportCashNotReceived(userId:string,token:string,paymentId:string,note?:string){
+    void userId;
+    const clean=String(note||'').trim();
+    if(clean.length>500)throw new BadRequestException('The note must be 500 characters or fewer.');
+    const {data,error}=await this.db(token).rpc('drive_driver_report_cash_not_received',{
+      p_payment_id:paymentId,p_note:clean||null,
+    });
+    if(error||!data)throw new BadRequestException(error?.message||'Cash non-receipt report could not be submitted.');
+    return {
+      payment:data,
+      message:data.alreadyReported
+        ?'This cash dispute was already sent to DRIVE Admin.'
+        :'Cash not received was reported. DRIVE Admin has been notified for review.',
+    };
+  }
+
   async history(userId:string,token:string){
     const {data,error}=await this.db(token).from('payments').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(100);
     if(error)throw new ServiceUnavailableException(error.message);
