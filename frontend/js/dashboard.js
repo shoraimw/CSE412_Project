@@ -554,7 +554,7 @@
       const meta=driveDate(payment.created_at)+(payment.provider_reference?' · ID: '+payment.provider_reference:'')+
         cashMeta+(payment.gateway_status==='risk_hold'?' · Gateway risk review':'');
       const status=payment.gateway_status==='risk_hold'?'risk_hold'
-        :payment.method==='cash'&&cash.driverResponse==='not_received'?'admin_review'
+        :payment.status==='pending'&&payment.method==='cash'&&cash.driverResponse==='not_received'?'admin_review'
         :payment.method==='cash'&&cash.customerReportedPaid===true&&payment.status==='pending'?'awaiting_driver'
         :payment.status;
       const receiptAction=payment.status==='paid'?miniButton('View receipt','data-payment-result',payment.id):miniButton('View status','data-payment-result',payment.id);
