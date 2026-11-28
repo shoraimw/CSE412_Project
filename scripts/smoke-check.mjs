@@ -145,6 +145,8 @@ const driverDashboardScriptPath=path.join(frontend,'js','driver.js');
 const adminControllerPath=path.join(root,'backend','src','admin','admin.controller.ts');
 const runtimeConfigPath=path.join(root,'backend','src','config','runtime-config.ts');
 if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes("DRIVE_BKASH_NUMBER"))failures.push('bKash merchant number must be supplied through DRIVE_BKASH_NUMBER.');
+const workerPath=path.join(root,'backend','src','worker.ts');
+if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('driveBkashNumber: bindings.DRIVE_BKASH_NUMBER'))failures.push('Cloudflare Worker must pass DRIVE_BKASH_NUMBER into the runtime config.');
 if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("number:'018XXXXXXXX'"))failures.push('Nagad demo placeholder should remain isolated from ride payment choices.');
 if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes('Ride payments support only bKash or Cash Upon Arrival.'))failures.push('Ride payment API must enforce only bKash or Cash Upon Arrival.');
 if(!existsSync(paymentServicePath)||!readFileSync(paymentServicePath,'utf8').includes("rideMethods:"))failures.push('Payment methods response must expose the restricted ride payment choices.');
