@@ -42,8 +42,5 @@ drop trigger if exists drive_notify_safety_alert_events on public.safety_alerts;
 create trigger drive_notify_safety_alert_events
 after update of status on public.safety_alerts
 for each row execute function private.drive_notify_safety_alert_events();
-create trigger drive_notify_safety_alert_events
-after update of status on public.safety_alerts
-for each row execute function private.drive_notify_safety_alert_events();
 
 commit;
