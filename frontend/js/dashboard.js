@@ -146,7 +146,7 @@
     const cancellation=paymentPurpose(existing)==='cancellation_fee'
       ||(ride?.status==='cancelled'&&Number(ride?.cancellationFee||0)>0);
     const amount=ridePaymentAmount(ride,existing);
-    $('paymentRideSummary').textContent=(cancellation?'Cancellation fee due · ':'Final trip fare · ')+driveMoney(amount);
+    $('paymentRideSummary').textContent=(cancellation?'Cancellation fee due · ':ride?'Final trip fare · ':'Payment amount · ')+driveMoney(amount);
     $('paymentMethod').value=method;
     $('paymentMethodLabel').textContent=method==='bkash'?'bKash':method==='cash'?'Cash Upon Arrival':'Nagad';
     if(!samePayment)$('paymentReference').value='';
@@ -154,38 +154,49 @@
     syncPaymentOptions(existing);
     if(!$('paymentDialog').open)$('paymentDialog').showModal();
   }
-  function syncPaymentOptions(existing=paymentFor(paymentRide)){
+  function syncPaymentOptions(existing){
+    const currentPayment=existing||payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
     const method=String($('paymentMethod').value||'cash').toLowerCase();
     const wallet=['bkash','nagad'].includes(method);
     const account=paymentMethods?.walletAccounts?.[method];
-    const hasReference=Boolean(existing?.provider_reference);
+    const hasReference=Boolean(currentPayment?.provider_reference);
+    const needsIntent=!currentPayment?.id;
     $('paymentWalletDetails').hidden=!wallet;
     $('copyWalletNumber').hidden=!wallet;
     $('copyWalletNumber').textContent=method==='bkash'?'Copy bKash number':'Copy Nagad number';
     $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
     $('paymentWalletText').textContent=account?.number
-      ?'Send exactly '+driveMoney(ridePaymentAmount(paymentRide,existing))+' to '+account.number+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
+      ?'Send exactly '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' to '+account.number+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
       :'The '+(method==='bkash'?'bKash':'Nagad')+' payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
-    $('paymentReferenceWrap').hidden=!wallet||hasReference;
-    $('paymentReference').required=wallet&&!hasReference;
+    $('paymentReferenceWrap').hidden=!wallet||hasReference||needsIntent;
+    $('paymentReference').required=wallet&&!hasReference&&!needsIntent;
     if(wallet){
       if(hasReference){
-        $('paymentMessage').textContent='Transaction ID '+existing.provider_reference+' has been submitted. A DRIVE administrator will call you and verify the transfer manually. This payment window will remain until verification is complete.';
+        $('paymentMessage').textContent='Transaction ID '+currentPayment.provider_reference+' has been submitted. A DRIVE administrator will call you and verify the transfer manually. This payment window will remain until verification is complete.';
         $('paymentSubmit').hidden=true;
+        $('paymentSubmit').disabled=false;
+      }else if(needsIntent){
+        $('paymentMessage').textContent=account?.number
+          ?'Create the payment record first. You can paste the Transaction ID after the payment instructions are confirmed.'
+          :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
+        $('paymentSubmit').hidden=false;
+        $('paymentSubmit').textContent='Create payment';
+        $('paymentSubmit').disabled=!account?.number;
       }else{
         $('paymentMessage').textContent=account?.number
           ?'After paying, paste the Transaction ID from your bKash receipt. Admin verification is required before this payment is marked complete.'
           :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
         $('paymentSubmit').hidden=false;
-        $('paymentSubmit').textContent=existing?.id?'Submit transaction ID':'Create payment';
+        $('paymentSubmit').textContent='Submit transaction ID';
         $('paymentSubmit').disabled=!account?.number;
       }
     }else{
       $('paymentReferenceWrap').hidden=true;
       $('paymentReference').required=false;
-      $('paymentMessage').textContent='Cash Upon Arrival: pay '+driveMoney(ridePaymentAmount(paymentRide,existing))+' directly to your assigned Driver. The Driver must confirm “Cash Received” before this window closes.';
-      $('paymentSubmit').hidden=Boolean(existing?.id);
+      $('paymentMessage').textContent='Cash Upon Arrival: pay '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+' directly to your assigned Driver. The Driver must confirm “Cash Received” before this window closes.';
+      $('paymentSubmit').hidden=!needsIntent;
       $('paymentSubmit').textContent='Create cash payment';
+      $('paymentSubmit').disabled=false;
     }
   }
   $('copyWalletNumber').addEventListener('click',async()=>{
@@ -280,7 +291,8 @@
       }
       return;
     }
-    if($('paymentDialog').open&&paymentFor(paymentRide)?.status==='paid'){
+    const currentPayment=payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
+    if($('paymentDialog').open&&currentPayment?.status==='paid'){
       $('paymentDialog').close();
       driveToast('Payment verified. Thank you!');
       paymentRide=null;pendingPaymentId=null;pendingPaymentMethod=null;
@@ -385,7 +397,9 @@
     }));
     $('rideHistory').innerHTML=history.length?history.slice(0,8).map(ride=>{
       const finalFare=ride.actualFare??ride.ride?.actual_fare;
-      const amount=finalFare!==null&&finalFare!==undefined?driveMoney(finalFare)+' final':driveMoney(ride.estimatedFare)+' estimated';
+      const amount=ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0
+        ?driveMoney(ride.cancellationFee)+' cancellation fee'
+        :finalFare!==null&&finalFare!==undefined?driveMoney(finalFare)+' final':driveMoney(ride.estimatedFare)+' estimated';
       return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+amount,ride.status,ridePaymentAction(ride));
     }).join(''):'<div class="empty-state">Completed and cancelled trips will appear here.</div>';
 
