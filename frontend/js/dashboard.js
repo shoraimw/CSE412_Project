@@ -137,25 +137,27 @@
   }
 
   function openPayment(ride,existing=null){
-    const method=String(existing?.method||ride?.paymentMethod||'cash').toLowerCase();
+    const activePayment=existing?.status==='failed'?null:existing;
+    const method=String(activePayment?.method||existing?.method||ride?.paymentMethod||'cash').toLowerCase();
     const samePayment=paymentRide?.rideId===ride?.rideId
-      &&pendingPaymentId===(existing?.id||null)&&pendingPaymentMethod===method;
+      &&pendingPaymentId===(activePayment?.id||null)&&pendingPaymentMethod===method;
     paymentRide=ride||null;
-    pendingPaymentId=existing?.id||null;
+    pendingPaymentId=activePayment?.id||null;
     pendingPaymentMethod=method;
     const cancellation=paymentPurpose(existing)==='cancellation_fee'
       ||(ride?.status==='cancelled'&&Number(ride?.cancellationFee||0)>0);
-    const amount=ridePaymentAmount(ride,existing);
+    const amount=ridePaymentAmount(ride,activePayment||existing);
     $('paymentRideSummary').textContent=(cancellation?'Cancellation fee due · ':ride?'Final trip fare · ':'Payment amount · ')+driveMoney(amount);
     $('paymentMethod').value=method;
     $('paymentMethodLabel').textContent=method==='bkash'?'bKash':method==='cash'?'Cash Upon Arrival':'Nagad';
     if(!samePayment)$('paymentReference').value='';
     $('paymentMessage').className='message';
-    syncPaymentOptions(existing);
+    syncPaymentOptions(activePayment);
     if(!$('paymentDialog').open)$('paymentDialog').showModal();
   }
   function syncPaymentOptions(existing){
-    const currentPayment=existing||payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
+    const candidate=existing||payments.find(payment=>payment.id===pendingPaymentId)||paymentFor(paymentRide);
+    const currentPayment=candidate?.status==='failed'?null:candidate;
     const method=String($('paymentMethod').value||'cash').toLowerCase();
     const wallet=['bkash','nagad'].includes(method);
     const account=paymentMethods?.walletAccounts?.[method];
