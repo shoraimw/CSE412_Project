@@ -363,7 +363,7 @@
       $('safetyPreferences').innerHTML=
         '<label class="check-row"><input type="checkbox" id="womenSafetyToggle" '+(settings.womenSafetyEnabled?'checked':'')+'> Women Safety Mode</label>'+
         '<label class="check-row"><input type="checkbox" id="verifiedDriverToggle" '+(settings.preferVerifiedDrivers!==false?'checked':'')+'> Prefer verified drivers</label>'+
-        '<hr class="muted-line"><div id="safetyMonitor" class="stack"><p class="muted small">Checking active Women Safety monitoring…</p></div><strong>Trusted & emergency contacts</strong>'+
+        '<hr class="muted-line"><div id="safetyMonitor" class="stack"><p class="muted small">Checking active trip location sharing…</p></div><strong>Trusted & emergency contacts</strong>'+
         '<p class="muted small">Trusted contacts can receive your private trip link. Emergency contacts are shown after an SOS alert; you must choose to call or text them.</p>'+
         '<div id="safetyContactList" class="list"></div>'+
         '<div class="form-grid">'+
@@ -424,9 +424,9 @@
       const node=$('safetyMonitor');
       if(!node)return;
       node.innerHTML=safetySessions.length?safetySessions.map(session=>
-        '<div class="list-item"><div class="list-item-main"><strong>Women Safety monitoring · '+driveEscape(session.destination)+'</strong><small>Started '+driveEscape(driveDate(session.startedAt))+' · Expected '+driveEscape(driveDate(session.expectedArrivalAt))+'</small></div><span class="pill '+(session.status==='ACTIVE'?'success':'warning')+'">'+driveEscape(session.status)+'</span></div>'+
+        '<div class="list-item"><div class="list-item-main"><strong>Live trip location sharing · '+driveEscape(session.destination)+'</strong><small>Started '+driveEscape(driveDate(session.startedAt))+' · Expected '+driveEscape(driveDate(session.expectedArrivalAt))+'</small></div><span class="pill '+(session.status==='ACTIVE'?'success':'warning')+'">'+driveEscape(session.status)+'</span></div>'+
         (session.warnings?.length?'<div class="message warning">'+session.warnings.map(w=>driveEscape(w.message||w.type)).join(' · ')+'</div>':'')
-      ).join(''):'<div class="empty-state">No active Women Safety trip monitor.</div>';
+      ).join(''):'<div class="empty-state">No active trip location share.</div>';
       if(safetySessions.length||trackingActiveRide)startSafetyLocationWatch();
       else stopSafetyLocationWatch();
     }catch(error){throw error;}
