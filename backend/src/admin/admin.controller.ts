@@ -418,11 +418,13 @@ export class AdminController {
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
     if (error) throw new BadRequestException(error.message);
-    // Ride cash collection belongs to the assigned Driver. Admins review
-    // submitted wallet IDs, gateway risk holds and rental cash payments.
+    // Ordinary ride cash collection stays with the assigned Driver.
+    // If the Driver reports that cash was not received, surface the dispute here.
     return (data || []).filter(payment => {
       const method=String(payment.method||'').toLowerCase();
-      if(method==='cash'&&payment.ride_id)return false;
+      const cashDispute=method==='cash'&&Boolean(payment.ride_id)
+        &&payment.gateway_payload?.cashCollection?.driverResponse==='not_received';
+      if(method==='cash'&&payment.ride_id)return cashDispute;
       if(['bkash','nagad'].includes(method))return Boolean(payment.provider_reference);
       return method==='card'&&payment.gateway_status==='risk_hold';
     });
@@ -442,12 +444,14 @@ export class AdminController {
       .maybeSingle();
     if (readError || !payment) throw new NotFoundException(readError?.message || 'Payment not found.');
     if (payment.status !== 'pending') throw new BadRequestException('Only pending payments can be reviewed.');
-    if(payment.method==='cash'&&payment.ride_id){
-      throw new ForbiddenException('Ride cash payments must be confirmed by the assigned Driver after receiving the money directly from the passenger.');
+    const cashDispute=payment.method==='cash'&&Boolean(payment.ride_id)
+      &&payment.gateway_payload?.cashCollection?.driverResponse==='not_received';
+    if(payment.method==='cash'&&payment.ride_id&&!cashDispute){
+      throw new ForbiddenException('Ordinary ride cash payments must be confirmed by the assigned Driver. Only a Driver-reported cash dispute can be reviewed by Admin.');
     }
     if (dto.status === 'paid') {
       const manualWalletReady=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&Boolean(payment.provider_reference);
-      const cashReady=payment.method==='cash'&&!payment.ride_id;
+      const cashReady=payment.method==='cash'&&(!payment.ride_id||cashDispute);
       const verifiedRiskHold=payment.method==='card'&&payment.gateway_name==='sslcommerz'
         &&payment.gateway_status==='risk_hold'&&Boolean(payment.gateway_validation_id);
       if(!cashReady&&!manualWalletReady&&!verifiedRiskHold){
