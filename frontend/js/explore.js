@@ -412,9 +412,8 @@
       womenSafetyPreference: $('exploreWomenSafety').checked
     };
     if (payload.womenSafetyPreference) {
-      const safetyPoint = pickupPoint || lastFareEstimate?.pickup;
-      if (safetyPoint && Number.isFinite(Number(safetyPoint.lat)) && Number.isFinite(Number(safetyPoint.lng))) {
-        payload.safetyInitialLocation = {lat:Number(safetyPoint.lat),lng:Number(safetyPoint.lng)};
+      if (pickupPoint && Number.isFinite(Number(pickupPoint.lat)) && Number.isFinite(Number(pickupPoint.lng))) {
+        payload.safetyInitialLocation = {lat:Number(pickupPoint.lat),lng:Number(pickupPoint.lng)};
       }
     }
     if (pickupPoint) { payload.pickupLat = pickupPoint.lat;payload.pickupLng = pickupPoint.lng; }
