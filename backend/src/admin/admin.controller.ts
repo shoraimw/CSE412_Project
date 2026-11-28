@@ -400,7 +400,14 @@ export class AdminController {
       .eq('status', 'pending')
       .order('created_at', { ascending: true });
     if (error) throw new BadRequestException(error.message);
-    return data || [];
+    // Cash collection belongs to the assigned Driver. Admins only review
+    // submitted bKash/Nagad transaction IDs and gateway-validated risk holds.
+    return (data || []).filter(payment => {
+      const method=String(payment.method||'').toLowerCase();
+      if(method==='cash')return false;
+      if(['bkash','nagad'].includes(method))return Boolean(payment.provider_reference);
+      return method==='card'&&payment.gateway_status==='risk_hold';
+    });
   }
 
   @Patch('payments/:id')
@@ -417,12 +424,14 @@ export class AdminController {
       .maybeSingle();
     if (readError || !payment) throw new NotFoundException(readError?.message || 'Payment not found.');
     if (payment.status !== 'pending') throw new BadRequestException('Only pending payments can be reviewed.');
+    if(payment.method==='cash'){
+      throw new ForbiddenException('Cash payments must be confirmed by the assigned Driver after receiving the money directly from the passenger.');
+    }
     if (dto.status === 'paid') {
       const manualWalletReady=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&Boolean(payment.provider_reference);
-      const cashReady=payment.method==='cash';
       const verifiedRiskHold=payment.method==='card'&&payment.gateway_name==='sslcommerz'
         &&payment.gateway_status==='risk_hold'&&Boolean(payment.gateway_validation_id);
-      if(!cashReady&&!manualWalletReady&&!verifiedRiskHold){
+      if(!manualWalletReady&&!verifiedRiskHold){
         throw new ForbiddenException(
           payment.method==='card'
             ?'This card payment cannot be manually approved unless SSLCOMMERZ validated it and placed it on risk hold.'
