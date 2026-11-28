@@ -235,7 +235,7 @@
     }else if(activeTab==='payments'){
       body={status:action};
       if(action==='paid'){
-        const note=prompt('Optional verification note (record that you called the customer and checked the wallet transaction in the merchant account):');
+        const note=prompt('Optional admin review note (for cash disputes, record what you confirmed with the customer or Driver):');
         if(note?.trim())body.adminNote=note.trim();
         if(!confirm('Confirm that the payment has been checked in the merchant account and should be marked '+action+'?'))return;
       }else if(!confirm('Mark this payment as failed?'))return;
@@ -267,7 +267,7 @@
   }
   document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>showTab(button.dataset.tab)));
   $('refreshAdmin').addEventListener('click',()=>Promise.all([overview(),showTab(activeTab)]).catch(error=>driveToast(error.message)));
-  setInterval(()=>{if(!document.hidden&&activeTab==='safety')showTab('safety').catch(error=>driveToast(error.message));},5000);
+  setInterval(()=>{if(!document.hidden&&['safety','payments'].includes(activeTab))showTab(activeTab).catch(error=>driveToast(error.message));},5000);
   $('logoutButton').addEventListener('click',()=>{driveClearSession();location.href='index.html';});
   driveRequest('/users/me').then(user=>{
     if(user.role!=='admin'){driveClearSession();location.href='login.html?next=admin.html';return;}
