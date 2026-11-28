@@ -175,8 +175,11 @@
   }
   function openPayment(ride,existing=null){
     const activePayment=existing?.status==='failed'?null:existing;
-    const method=String(activePayment?.method||'').toLowerCase();
-    const samePayment=paymentRide?.rideId===ride?.rideId
+    const sameRide=paymentRide?.rideId===ride?.rideId;
+    const preservedChoice=sameRide&&!activePayment&&existing?.status!=='failed'
+      ?(pendingPaymentMethod||$('paymentMethod').value||''):'';
+    const method=String(activePayment?.method||preservedChoice||'').toLowerCase();
+    const samePayment=sameRide
       &&pendingPaymentId===(activePayment?.id||null)&&pendingPaymentMethod===method;
     paymentRide=ride||null;
     pendingPaymentId=activePayment?.id||null;
