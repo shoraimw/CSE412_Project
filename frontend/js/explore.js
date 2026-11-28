@@ -266,6 +266,7 @@
     selectedRidePlace = place;
     pickupPoint = null;
     lastFareEstimate = null;
+    if (fareEstimateTimer) clearTimeout(fareEstimateTimer);
     fareEstimateVersion++;
     $('ridePickupAddress').value = '';
     $('exploreFarePreview').hidden = true;
@@ -326,6 +327,12 @@
 
   function scheduleExploreFareEstimate() {
     if (fareEstimateTimer) clearTimeout(fareEstimateTimer);
+    fareEstimateVersion++;
+    if (!selectedRidePlace || !$('ridePickupAddress').value.trim()) {
+      lastFareEstimate = null;
+      $('exploreFarePreview').hidden = true;
+      return;
+    }
     fareEstimateTimer = setTimeout(() => { void calculateExploreFareEstimate(); }, 650);
   }
 
