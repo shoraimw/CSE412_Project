@@ -6,6 +6,7 @@ import { SafetyService } from './safety.service';
 @Module({
   imports: [AuthModule],
   controllers: [SafetyController],
-  providers: [SafetyService]
+  providers: [SafetyService],
+  exports: [SafetyService]
 })
 export class SafetyModule {}
