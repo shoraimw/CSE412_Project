@@ -91,9 +91,12 @@ function driveStoreCurrencyRates(rates, fetchedAt) {
     localStorage.setItem('drive_currency_rates_at', String(fetchedAt ? new Date(fetchedAt).getTime() : Date.now()));
   } catch {}
 }
+function driveBdtMoney(value) {
+  return '৳' + Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 });
+}
 function driveMoney(value) {
   const amount = Number(value || 0);
-  const base = '৳' + amount.toLocaleString('en-BD', { maximumFractionDigits: 0 });
+  const base = driveBdtMoney(amount);
   const currency = drivePreferredCurrency();
   if (currency === 'BDT') return base;
   try {
