@@ -157,8 +157,10 @@ else{
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('Awaiting admin verification'))failures.push('Customer dashboard must show manual wallet verification status.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/payments/driver-cash'))failures.push('Driver dashboard must list pending cash collections.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-received'))failures.push('Driver dashboard must confirm cash received.');
-if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash')return false"))failures.push('Admin payment review queue must exclude cash collections.');
-if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Cash payments must be confirmed by the assigned Driver'))failures.push('Admins must not mark driver-collected cash as paid.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("if(method==='cash'&&payment.ride_id)return false"))failures.push('Admin payment review queue must exclude cash collections.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes('Ride cash payments must be confirmed by the assigned Driver'))failures.push('Admins must not mark driver-collected cash as paid.');
+if(!existsSync(adminControllerPath)||!readFileSync(adminControllerPath,'utf8').includes("const cashReady=payment.method==='cash'&&!payment.ride_id;"))failures.push('Rental cash review must remain separate from ride cash collection.');
+
 
 
 
