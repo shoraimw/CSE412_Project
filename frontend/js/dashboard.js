@@ -229,6 +229,7 @@
         pendingPaymentId=result.payment?.id;
         if(!pendingPaymentId)throw new Error('Payment intent was not created.');
         pendingPaymentMethod=method;
+        if(result.payment)payments=[result.payment,...payments.filter(payment=>payment.id!==result.payment.id)];
         if(['bkash','nagad'].includes(method)){
           syncPaymentOptions(result.payment);
           $('paymentReference').focus();
