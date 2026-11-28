@@ -166,14 +166,14 @@ if(!existsSync(paymentControllerPath)||!readFileSync(paymentControllerPath,'utf8
 if(!existsSync(customerDashboardPath))failures.push('Missing customer ride payment dialog.');
 else{
   const paymentDialog=readFileSync(customerDashboardPath,'utf8').split('<dialog id="paymentDialog"')[1]?.split('</dialog>')[0]||'';
-  if(!paymentDialog.includes('id="paymentMethod"')||!paymentDialog.includes('id="paymentMethodLabel"'))failures.push('Mandatory payment dialog must show the method selected at booking.');
+  if(!paymentDialog.includes('id="paymentMethod"')||!paymentDialog.includes('id="paymentMethodWrap"')||!paymentDialog.includes('value="bkash"')||!paymentDialog.includes('value="cash"'))failures.push('Destination payment dialog must offer bKash or cash only after arrival.');
   if(paymentDialog.includes('value="nagad"')||paymentDialog.includes('Nagad'))failures.push('Ride payment dialog must not offer Nagad.');
   if(paymentDialog.includes('id="closePayment"'))failures.push('Mandatory payment dialog must not expose a close button.');
   if(!paymentDialog.includes('aria-modal="true"')||!paymentDialog.includes('payment-required-banner'))failures.push('Destination payment dialog must be mandatory and clearly marked.');
   if(!paymentDialog.includes('id="copyWalletNumber"'))failures.push('bKash payment dialog must provide a copy-number control.');
   if(!paymentDialog.includes('paymentWalletDetails'))failures.push('Wallet payment dialog must display the configured merchant number.');
 }
-if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('Awaiting admin verification'))failures.push('Customer dashboard must show manual wallet verification status.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('A DRIVE administrator will call you and verify the transfer manually.'))failures.push('Customer dashboard must show manual wallet verification status.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes("addEventListener('cancel',event=>event.preventDefault())"))failures.push('Customer must not be able to dismiss the mandatory destination payment dialog.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('syncMandatoryPayment(rides)'))failures.push('Customer dashboard must automatically open the required payment dialog after arrival.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('/cash-paid'))failures.push('Customer must be able to report that cash was handed to the Driver.');
@@ -182,9 +182,18 @@ const paymentCssPath=path.join(frontend,'css','drive.css');
 if(!existsSync(paymentCssPath)||!readFileSync(paymentCssPath,'utf8').includes('[hidden]{display:none !important}'))failures.push('Hidden payment controls must remain hidden despite component display styles.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('cancellationFeePercent'))failures.push('Customer cancellation UI must disclose the percentage fee before sending the request.');
 const bookingPagePath=path.join(frontend,'index.html');
-if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('id="bookingPaymentMethod"'))failures.push('Ride booking must ask the customer to choose a payment method.');
-if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('<option value="nagad">'))failures.push('Nagad must not appear in ride booking payment choices.');
+if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('id="bookingPaymentMethod"'))failures.push('Ride booking must not ask for a payment method before driver acceptance and destination arrival.');
+if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('only after your trip reaches its destination'))failures.push('Ride booking must explain that payment choice is deferred until arrival.');
 const bookingPaymentMigrationPath=path.join(root,'supabase','migrations','20261129150000_drive_booking_payment_and_cancellation_fee.sql');
+const deferredPaymentMigrationPath=path.join(root,'supabase','migrations','20261128204444_drive_defer_ride_payment_method_until_completion.sql');
+if(!existsSync(deferredPaymentMigrationPath))failures.push('Missing deferred ride payment selection migration.');
+else{
+  const deferredPaymentMigration=readFileSync(deferredPaymentMigrationPath,'utf8').toLowerCase();
+  for(const token of ['alter column payment_method drop not null','alter column payment_method drop default','passenger chooses bkash or cash after destination arrival']){
+    if(!deferredPaymentMigration.includes(token))failures.push('Deferred payment migration is missing '+token+'.');
+  }
+}
+
 if(!existsSync(bookingPaymentMigrationPath))failures.push('Missing booking payment and cancellation fee migration.');
 else{
   const bookingPaymentMigration=readFileSync(bookingPaymentMigrationPath,'utf8').toLowerCase();
@@ -192,6 +201,20 @@ else{
     if(!bookingPaymentMigration.includes(token.toLowerCase()))failures.push('Booking payment migration is missing '+token+'.');
   }
 }
+
+if(!existsSync(customerDashboardScriptPath)||readFileSync(customerDashboardScriptPath,'utf8').includes('ensureCompletedRidePayments'))failures.push('Completed rides must not auto-create a payment before the passenger chooses a method.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes("Choose bKash or Cash Upon Arrival to continue."))failures.push('Customer must choose a payment method in the post-arrival dialog.');
+const rideServicePath=path.join(root,'backend','src','rides','rides.service.ts');
+const rideControllerPath=path.join(root,'backend','src','rides','rides.controller.ts');
+if(!existsSync(rideServicePath)||!readFileSync(rideServicePath,'utf8').includes('payment_method:null'))failures.push('New ride requests must leave payment_method unset.');
+if(!existsSync(rideControllerPath)||!readFileSync(rideControllerPath,'utf8').includes("@Post('estimate')"))failures.push('Explore must use the authenticated server-side ride fare estimate endpoint.');
+const exploreFareUiPath=path.join(frontend,'explore.html');
+const exploreFareScriptPath=path.join(frontend,'js','explore.js');
+if(!existsSync(exploreFareUiPath)||!readFileSync(exploreFareUiPath,'utf8').includes('id="exploreFarePreview"'))failures.push('Explore must display the estimated total fare before requesting a ride.');
+if(!existsSync(exploreFareScriptPath)||!readFileSync(exploreFareScriptPath,'utf8').includes("driveRequest('/rides/estimate'"))failures.push('Explore fare preview must use the server-calculated estimate.');
+const sharedApiPath=path.join(frontend,'js','api.js');
+if(!existsSync(sharedApiPath)||!readFileSync(sharedApiPath,'utf8').includes('drive_currency_rates'))failures.push('All DRIVE pages must share cached multi-currency fare formatting.');
+
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/payments/driver-cash'))failures.push('Driver dashboard must list pending cash collections.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-received'))failures.push('Driver dashboard must confirm cash received.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('/cash-not-received'))failures.push('Driver dashboard must report cash not received.');

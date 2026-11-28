@@ -184,3 +184,9 @@
 
 /* Author display rules must never override the native hidden attribute. */
 [hidden]{display:none !important}
+
+
+/* Explore destination fare quote */
+#exploreFarePreview[hidden]{display:none!important}
+.explore-fare-preview p{grid-column:1/-1;margin:0;font-size:10px;line-height:1.5}
+.explore-fare-preview strong{overflow-wrap:anywhere}

@@ -39,15 +39,7 @@
       <label class="ride-option"><input type="radio" name="vehicleType" value="bike"><span class="ride-glyph">◒</span><span class="ride-option-copy"><strong>Bike</strong><small>Quick city trips</small></span><span class="ride-price" id="bikeFare">—</span></label>
       <label class="ride-option"><input type="radio" name="vehicleType" value="cng"><span class="ride-glyph">▱</span><span class="ride-option-copy"><strong>CNG</strong><small>Easy city travel</small></span><span class="ride-price" id="cngFare">—</span></label>
     </div>
-    <div class="form-field payment-method-field">
-      <label for="bookingPaymentMethod">Payment method</label>
-      <select id="bookingPaymentMethod" name="paymentMethod" required>
-        <option value="" selected disabled>Select a payment method</option>
-        <option value="bkash">bKash · Pay at destination</option>
-        <option value="cash">Cash Upon Arrival</option>
-      </select>
-      <p class="muted small">You will complete payment when the trip reaches its destination.</p>
-    </div>
+    <p class="muted small payment-timing-note">Choose bKash or Cash Upon Arrival only after your trip reaches its destination.</p>
     <div class="preferences"><label class="check-row"><input type="checkbox" id="sharedRide" name="sharedRide"><span>Share this ride</span></label><label class="check-row"><input type="checkbox" id="womenSafety" name="womenSafety"><span>Women Safety preference</span></label></div>
     <div class="route-summary" id="routeSummary" hidden><div><span class="muted small">Estimated arrival</span><strong id="routeDuration">—</strong></div><div><span class="muted small">Route distance</span><strong id="routeDistance">—</strong></div><div><span class="muted small">Estimated fare</span><strong id="selectedFare">—</strong></div></div>
     <button class="button button-dark button-block" id="bookRide" type="submit">Find a ride <span>→</span></button><p class="form-message" id="rideMessage" role="status" aria-live="polite">Set your pickup and destination to see an estimate.</p>

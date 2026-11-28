@@ -13,6 +13,54 @@ export class RidesService{
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService){}
  private db(token:string){return this.database.userClient(token);}
  private async geocode(address:string){const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q='+encodeURIComponent(address+', Bangladesh');const response=await fetch(url,{headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},signal:AbortSignal.timeout(8000)});if(!response.ok)throw new ServiceUnavailableException('Map geocoding is temporarily unavailable.');const rows:any[]=await response.json();if(!rows.length)throw new BadRequestException('Could not find this location. Add a more specific Dhaka address.');return {lat:Number(rows[0].lat),lng:Number(rows[0].lon)};}
+ async estimate(token:string,dto:CreateRideDto){
+  if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
+  const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
+    ?{lat:dto.pickupLat,lng:dto.pickupLng}
+    :await this.geocode(dto.pickupAddress);
+  const destination=dto.destinationLat!==undefined&&dto.destinationLng!==undefined
+    ?{lat:dto.destinationLat,lng:dto.destinationLng}
+    :await this.geocode(dto.destinationAddress);
+  const straightKm=haversine(pickup,destination);
+  if(!Number.isFinite(straightKm)||straightKm<=0)throw new BadRequestException('Pickup and destination must be different valid locations.');
+  const routeResult=await this.routes.optimize({
+    pickupLat:pickup.lat,pickupLng:pickup.lng,
+    destinationLat:destination.lat,destinationLng:destination.lng,
+    preference:dto.routePreference||'balanced',
+  });
+  const selectedRoute=routeResult.selectedRoute;
+  const proposedKm=Number(selectedRoute?.distanceKm);
+  const validRouteQuote=Number.isFinite(proposedKm)&&proposedKm>=straightKm*0.95&&proposedKm<=straightKm*5;
+  const estimatedKm=Number((validRouteQuote?proposedKm:straightKm*1.25).toFixed(2));
+  const durationMinutes=validRouteQuote&&Number.isFinite(Number(selectedRoute.durationMinutes))
+    ?Math.max(1,Math.round(Number(selectedRoute.durationMinutes)))
+    :Math.max(1,Math.round(estimatedKm/25*60));
+  let demandRow:any=null;
+  try{
+    const demandResult=await this.db(token).rpc('drive_demand_snapshot',{
+      p_lat:pickup.lat,p_lng:pickup.lng,p_vehicle_type:dto.vehicleType,p_radius_km:5,
+    });
+    if(!demandResult.error)demandRow=Array.isArray(demandResult.data)?demandResult.data[0]:demandResult.data;
+  }catch{}
+  const fareEstimate=await this.fare.estimate({
+    distanceKm:estimatedKm,vehicleType:dto.vehicleType,durationMinutes,
+  },demandRow?{
+    openRequests:Number(demandRow.open_requests||0),
+    availableDrivers:Number(demandRow.available_drivers||0),
+  }:undefined);
+  return {
+    currency:'BDT',
+    estimatedFare:fareEstimate.estimatedFare,
+    estimatedDistanceKm:estimatedKm,
+    estimatedDurationMinutes:durationMinutes,
+    pickup,destination,
+    fareEstimate,
+    routeSummary:{
+      provider:routeResult.provider,trafficStatus:routeResult.trafficStatus,
+      distanceKm:estimatedKm,durationMinutes,note:routeResult.note,
+    },
+  };
+ }
  async create(userId:string,token:string,dto:CreateRideDto){
   if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
 
@@ -70,7 +118,7 @@ export class RidesService{
     destination_lat:destination.lat,
     destination_lng:destination.lng,
     requested_vehicle:dto.vehicleType,
-    payment_method:dto.paymentMethod||'cash',
+    payment_method:null,
     is_shared:!!dto.isShared,
     women_safety_preference:!!dto.womenSafetyPreference,
     estimated_distance_km:estimatedKm,
@@ -525,6 +573,6 @@ export class RidesService{
  async tracking(userId:string,token:string,id:string){const ride=await this.get(userId,token,id);const {data,error}=await this.db(token).from('trip_locations').select('latitude,longitude,recorded_at,heading,speed_kph').eq('ride_id',id).order('recorded_at',{ascending:false}).limit(1).maybeSingle();if(error)throw new ServiceUnavailableException(error.message);const request=ride.request||{};return {rideId:ride.id,status:ride.status,driverId:ride.driver_id,vehicleType:request.requested_vehicle||null,currentLocation:data?{lat:data.latitude,lng:data.longitude,updatedAt:data.recorded_at,heading:data.heading,speedKph:data.speed_kph}:null,pickup:{lat:request.pickup_lat,lng:request.pickup_lng},destination:{lat:request.destination_lat,lng:request.destination_lng},updatedAt:data?.recorded_at||null};}
  async openShared(token:string,role:Role){if(role!=='passenger')throw new ForbiddenException('Only passengers can join shared rides.');const {data,error}=await this.db(token).rpc('drive_list_shared_rides');if(error)throw new ServiceUnavailableException(error.message);return data||[];}
  async joinShared(userId:string,token:string,id:string,role:Role){if(role!=='passenger')throw new ForbiddenException('Only passengers can join shared rides.');const {data,error}=await this.db(token).rpc('drive_join_shared_ride',{p_ride_id:id});if(error||!data)throw new BadRequestException(error?.message||'Could not join this shared ride.');return data;}
- private formatRequest(r:any,ride:any):any{return {id:ride?.id||r.id,requestId:r.id,rideId:ride?.id||null,passengerId:r.passenger_id,pickupAddress:r.pickup_label,destinationAddress:r.destination_label,vehicleType:r.requested_vehicle,paymentMethod:r.payment_method||'cash',cancellationFee:Number(r.cancellation_fee||0),cancellationFeePercent:Number(r.cancellation_fee_percent??20),isShared:r.is_shared,womenSafetyPreference:r.women_safety_preference,status:ride?.status||r.status,requestStatus:r.status,estimatedFare:Number(r.estimated_fare||0),actualFare:ride?.actual_fare==null?null:Number(ride.actual_fare),actualFareBreakdown:ride?.actual_fare_breakdown||{},fareFinalizationPending:ride?.status==='completed'&&ride?.actual_fare==null,distanceKm:r.estimated_distance_km,etaMinutes:r.estimated_duration_minutes,createdAt:r.created_at,driver_id:ride?.driver_id||null,request:r,ride};}
- private formatDriverRide(r:any){const q=r.ride_requests||{};return {id:r.id,requestId:r.request_id,rideId:r.id,passengerId:q.passenger_id,pickupAddress:q.pickup_label,destinationAddress:q.destination_label,vehicleType:q.requested_vehicle,paymentMethod:q.payment_method||'cash',cancellationFee:Number(q.cancellation_fee||0),cancellationFeePercent:Number(q.cancellation_fee_percent??20),isShared:q.is_shared,status:r.status,estimatedFare:Number(q.estimated_fare||0),actualFare:r.actual_fare==null?null:Number(r.actual_fare),actualFareBreakdown:r.actual_fare_breakdown||{},fareFinalizationPending:r.status==='completed'&&r.actual_fare==null,distanceKm:q.estimated_distance_km,createdAt:r.created_at,driver_id:r.driver_id,request:q,ride:r};}
+ private formatRequest(r:any,ride:any):any{return {id:ride?.id||r.id,requestId:r.id,rideId:ride?.id||null,passengerId:r.passenger_id,pickupAddress:r.pickup_label,destinationAddress:r.destination_label,vehicleType:r.requested_vehicle,paymentMethod:r.payment_method||null,cancellationFee:Number(r.cancellation_fee||0),cancellationFeePercent:Number(r.cancellation_fee_percent??20),isShared:r.is_shared,womenSafetyPreference:r.women_safety_preference,status:ride?.status||r.status,requestStatus:r.status,estimatedFare:Number(r.estimated_fare||0),actualFare:ride?.actual_fare==null?null:Number(ride.actual_fare),actualFareBreakdown:ride?.actual_fare_breakdown||{},fareFinalizationPending:ride?.status==='completed'&&ride?.actual_fare==null,distanceKm:r.estimated_distance_km,etaMinutes:r.estimated_duration_minutes,createdAt:r.created_at,driver_id:ride?.driver_id||null,request:r,ride};}
+ private formatDriverRide(r:any){const q=r.ride_requests||{};return {id:r.id,requestId:r.request_id,rideId:r.id,passengerId:q.passenger_id,pickupAddress:q.pickup_label,destinationAddress:q.destination_label,vehicleType:q.requested_vehicle,paymentMethod:q.payment_method||null,cancellationFee:Number(q.cancellation_fee||0),cancellationFeePercent:Number(q.cancellation_fee_percent??20),isShared:q.is_shared,status:r.status,estimatedFare:Number(q.estimated_fare||0),actualFare:r.actual_fare==null?null:Number(r.actual_fare),actualFareBreakdown:r.actual_fare_breakdown||{},fareFinalizationPending:r.status==='completed'&&r.actual_fare==null,distanceKm:q.estimated_distance_km,createdAt:r.created_at,driver_id:r.driver_id,request:q,ride:r};}
 }

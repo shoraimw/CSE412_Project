@@ -75,8 +75,51 @@ function driveEscape(value) {
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   })[char]);
 }
+function drivePreferredCurrency() {
+  try {
+    const selected = String(localStorage.getItem('drive_currency') || driveSession()?.preferred_currency || 'BDT').toUpperCase();
+    return /^[A-Z]{3}$/.test(selected) ? selected : 'BDT';
+  } catch { return 'BDT'; }
+}
+function driveStoreCurrencyRates(rates, fetchedAt) {
+  try {
+    const clean = Object.fromEntries(Object.entries(rates || {}).filter(([code, rate]) =>
+      /^[A-Z]{3}$/.test(code) && Number.isFinite(Number(rate)) && Number(rate) > 0
+    ).map(([code, rate]) => [code, Number(rate)]));
+    clean.BDT = 1;
+    localStorage.setItem('drive_currency_rates', JSON.stringify(clean));
+    localStorage.setItem('drive_currency_rates_at', String(fetchedAt ? new Date(fetchedAt).getTime() : Date.now()));
+  } catch {}
+}
+function driveBdtMoney(value) {
+  return '৳' + Number(value || 0).toLocaleString('en-BD', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
 function driveMoney(value) {
-  return '৳' + Number(value || 0).toLocaleString('en-BD', { maximumFractionDigits: 0 });
+  const amount = Number(value || 0);
+  const base = '৳' + amount.toLocaleString('en-BD', { maximumFractionDigits: 0 });
+  const currency = drivePreferredCurrency();
+  if (currency === 'BDT') return base;
+  try {
+    const rates = JSON.parse(localStorage.getItem('drive_currency_rates') || '{}');
+    const rate = Number(rates[currency]);
+    if (!Number.isFinite(rate) || rate <= 0) return base;
+    const converted = new Intl.NumberFormat('en-US', {
+      style: 'currency', currency, maximumFractionDigits: 2
+    }).format(amount * rate);
+    return converted + ' · ' + base;
+  } catch { return base; }
+}
+async function driveWarmCurrencyRates() {
+  const currency = drivePreferredCurrency();
+  if (currency === 'BDT') return;
+  try {
+    const cachedAt = Number(localStorage.getItem('drive_currency_rates_at') || 0);
+    if (cachedAt && Date.now() - cachedAt < 3600000) return;
+    const response = await fetch(DRIVE_API_BASE + '/payments/rates', { signal: AbortSignal.timeout(8000) });
+    if (!response.ok) return;
+    const payload = await response.json();
+    if (payload?.rates) driveStoreCurrencyRates(payload.rates, payload.fetchedAt);
+  } catch {}
 }
 function driveDate(value) {
   if (!value) return '—';
@@ -97,3 +140,7 @@ function driveToast(message, duration = 3000) {
 function driveRoleHome(role) {
   return ({ admin:'admin.html', driver:'driver.html', vehicle_owner:'owner.html', passenger:'dashboard.html' })[role] || 'dashboard.html';
 }
+
+
+// Keep the user's display currency available to every DRIVE page.
+void driveWarmCurrencyRates();

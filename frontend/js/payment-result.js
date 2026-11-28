@@ -36,6 +36,7 @@
         ['Payment ID',receipt.paymentId],
         ['Paid at',driveDate(receipt.paidAt)],
         ['Paid amount',Number(receipt.amount).toFixed(2)+' '+receipt.currency],
+        ['Fare in your display currency',driveMoney(receipt.baseAmountBDT)],
         ['Original fare (BDT)','৳'+Number(receipt.baseAmountBDT).toFixed(2)],
         ['Gateway settlement (BDT)',receipt.settlementAmountBDT==null?'—':'৳'+Number(receipt.settlementAmountBDT).toFixed(2)],
         ['Exchange rate',receipt.exchangeRate==null?'—':String(receipt.exchangeRate)],
