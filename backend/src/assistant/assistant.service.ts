@@ -24,6 +24,15 @@ type ModelMessage = {
 const MODEL = '@cf/zai-org/glm-4.7-flash';
 const MAX_TOOL_ROUNDS = 3;
 const MAX_TOOL_CALLS = 4;
+const VOICE_LANGUAGE_NAMES: Record<string, string> = {
+  bn: 'Bengali', en: 'English', ar: 'Arabic', zh: 'Chinese', yue: 'Cantonese',
+  hi: 'Hindi', ur: 'Urdu', ja: 'Japanese', ko: 'Korean', fr: 'French',
+  es: 'Spanish', de: 'German', ru: 'Russian', th: 'Thai', ms: 'Malay',
+  id: 'Indonesian', tr: 'Turkish', it: 'Italian', pt: 'Portuguese', ne: 'Nepali',
+  fa: 'Persian', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', mr: 'Marathi',
+  gu: 'Gujarati', as: 'Assamese', sw: 'Swahili', nl: 'Dutch', pl: 'Polish',
+  uk: 'Ukrainian', vi: 'Vietnamese', he: 'Hebrew', el: 'Greek',
+};
 
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
@@ -245,54 +254,72 @@ export class AssistantService {
     await this.consumeQuota(token, true);
 
     let transcription: any;
+    const requestedLanguage = String(dto.language || 'auto').toLowerCase();
+    const runWhisper = (language?: string) => runtime.ai!.run('@cf/openai/whisper-large-v3-turbo', {
+      audio,
+      task: 'transcribe',
+      ...(language && language !== 'auto' ? { language } : {}),
+      vad_filter: true,
+      condition_on_previous_text: false,
+      initial_prompt: 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.',
+    });
+
     try {
-      transcription = await runtime.ai.run('@cf/openai/whisper-large-v3-turbo', {
-        audio,
-        task: 'transcribe',
-        ...(dto.language && dto.language !== 'auto' ? { language: dto.language } : {}),
-        vad_filter: true,
-        initial_prompt: 'Transcribe faithfully in the language actually spoken; do not translate. Bangladesh place names include Dhaka, Riazbagh, Taltola, Khilgaon, Dhanmondi, Gulshan, Banani, Mirpur, Uttara, Bashundhara and Motijheel. Bengali spellings: ঢাকা, রিয়াজবাগ, তালতলা, খিলগাঁও, ধানমন্ডি, গুলশান, বনানী, মিরপুর, উত্তরা.',
-      });
+      transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
     } catch (error) {
       console.error('DRIVE AI voice transcription failed:', error);
       throw new ServiceUnavailableException('Your voice message could not be transcribed. Please try again or type your message.');
     }
 
-    // Whisper can mistake Bangla speech for Hindi and write Bengali words in Devanagari.
-    // Detect common Bangla phonetic words and retry only that ambiguous case in Bengali.
-    const autoLanguage = String(transcription?.language || transcription?.transcription_info?.language || 'auto').toLowerCase();
-    const autoTranscript = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
-    const devanagariBanglaMarkers = [
-      /आमार/i, /आमी/i, /बाशा/i, /होच्छे/i, /कोथाय/i, /जाबो/i,
-      /करबो/i, /दिबो/i, /आछे/i, /आछी/i, /चाई/i, /एखाने/i,
-      /थाकी/i, /लागबे/i, /बोलबो/i, /बोलुन/i,
-    ];
-    const romanBanglaMarkers = [
-      /\bamar\b/i, /\baamar\b/i, /\bami\b/i, /\bbasha\b/i,
-      /\bbari\b/i, /\bhocche\b/i, /\bkothay\b/i, /\bjabo\b/i,
-      /\bkorbo\b/i, /\bdiben\b/i, /\bache\b/i, /\bapni\b/i,
-      /\bekhane\b/i, /\bthaki\b/i, /\bthikana\b/i, /\bchai\b/i,
-      /\blagbe\b/i, /\bkorben\b/i, /\bbolben\b/i, /\bjaite\b/i,
-    ];
-    const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
-    const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
-    const likelyBangla = (autoLanguage === 'hi' && devanagariBanglaCount >= 2)
-      || (autoLanguage === 'en' && romanBanglaCount >= 2);
-    if ((!dto.language || dto.language === 'auto') && likelyBangla) {
-      try {
-        const banglaRetry: any = await runtime.ai.run('@cf/openai/whisper-large-v3-turbo', {
-          audio,
-          task: 'transcribe',
-          language: 'bn',
-          vad_filter: true,
-          initial_prompt: 'বাংলা ভাষায় বলা কথাগুলো বাংলাতেই লিখুন, অনুবাদ করবেন না। ঢাকা, রিয়াজবাগ, তালতলা, খিলগাঁও, ধানমন্ডি, গুলশান, বনানী, মিরপুর, উত্তরা।',
-        });
-        const banglaText = String(banglaRetry?.text || banglaRetry?.transcription_info?.text || '').trim();
-        if (banglaText && /[\u0980-\u09FF]/.test(banglaText)) {
-          transcription = banglaRetry;
+    let transcriptText = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
+    let detectedLanguage = requestedLanguage !== 'auto'
+      ? requestedLanguage
+      : String(transcription?.transcription_info?.language || transcription?.language || 'auto').toLowerCase().split('-')[0];
+
+    if (requestedLanguage === 'auto') {
+      const hasBengaliScript = /[\u0980-\u09FF]/.test(transcriptText);
+      const hasDevanagariScript = /[\u0900-\u097F]/.test(transcriptText);
+      const hasArabicScript = /[\u0600-\u06FF]/.test(transcriptText);
+      const devanagariBanglaMarkers = [
+        /आमार|अमार|आमी|आमि/i,
+        /बाशा|बारी|बाड़ी/i,
+        /होच्छे|हच्छे|कोथाय|कुथाय/i,
+        /जाबो|करबो|दिबो|आछे|आचे/i,
+        /रियाजबाग|रियाज़बाग|तालतला|खिलगांव|खिलगाँव|ढाका/i,
+      ];
+      const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
+      const likelyBanglaDespiteDevanagari = hasDevanagariScript && devanagariBanglaCount >= 2;
+      const retryLanguage = likelyBanglaDespiteDevanagari
+        ? 'bn'
+        : hasArabicScript && !['ar', 'ur', 'fa'].includes(detectedLanguage)
+          ? 'ar'
+          : null;
+
+      if (hasBengaliScript) {
+        detectedLanguage = 'bn';
+      } else if (retryLanguage) {
+        try {
+          const retry: any = await runWhisper(retryLanguage);
+          const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
+          const retryHasExpectedScript = retryLanguage === 'bn'
+            ? /[\u0980-\u09FF]/.test(retryText)
+            : /[\u0600-\u06FF]/.test(retryText);
+          const retryCode = String(retry?.transcription_info?.language || retry?.language || '').toLowerCase().split('-')[0];
+          if (retryText && (retryHasExpectedScript || retryCode === retryLanguage)) {
+            transcription = retry;
+            transcriptText = retryText;
+            detectedLanguage = retryLanguage;
+          } else if (retryLanguage === 'bn') {
+            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please speak a little more slowly or type your pickup area.');
+          }
+        } catch (error) {
+          if (retryLanguage === 'bn') {
+            if (error instanceof BadRequestException) throw error;
+            console.warn('DRIVE AI Bengali transcription retry failed:', error);
+            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please try again or type your pickup area.');
+          }
+          console.warn('DRIVE AI Arabic transcription retry failed; keeping the automatic transcript:', error);
         }
-      } catch (error) {
-        console.warn('DRIVE AI Bengali transcription retry failed; keeping the automatic result:', error);
       }
     }
 
@@ -301,7 +328,7 @@ export class AssistantService {
       throw new BadRequestException('Voice messages can be up to 3 minutes long. Please record a shorter message and try again.');
     }
 
-    const transcript = String(transcription?.text || transcription?.transcription_info?.text || '').trim().slice(0, 3000);
+    const transcript = transcriptText.slice(0, 3000);
     if (!transcript) {
       throw new BadRequestException('I could not hear clear speech. Please try again or type your message.');
     }
@@ -310,15 +337,15 @@ export class AssistantService {
       ...((dto.messages || []).slice(-11)),
       { role: 'user', content: transcript },
     ];
-    const result = await this.chat(userId, token, messages, true);
+    const result = await this.chat(userId, token, messages, true, detectedLanguage);
     return {
       ...result,
       transcript,
-      detectedLanguage: String(transcription?.language || transcription?.transcription_info?.language || dto.language || 'auto'),
+      detectedLanguage,
     };
   }
 
-  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false) {
+  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto') {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
@@ -335,7 +362,7 @@ export class AssistantService {
 
     const latestUserMessage = messages[messages.length - 1].content.trim();
     let locationSourceMessage = latestUserMessage;
-    const isLocationConfirmation = /^(?:yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s,]|$)/i.test(latestUserMessage);
+    const isLocationConfirmation = /^(?:(?:option\s*)?[1-6]|first(?:\s+one)?|second(?:\s+one)?|third(?:\s+one)?|yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s,]|$)/i.test(latestUserMessage);
     let confirmedPreviousLocation = false;
     if (!this.isLocationStatement(locationSourceMessage) && isLocationConfirmation) {
       const previousAddress = [...messages].reverse().find(message =>
@@ -359,7 +386,7 @@ export class AssistantService {
           locationSourceMessage,
           'Map candidates returned by the server: ' + JSON.stringify(publicLocations),
           'A server-side location search has already been completed for this turn; do not call search_locations again. Use these returned candidates.',
-          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup. If the result precision is area, clearly call it an approximate area match and never claim it is the exact home/building. ' + (confirmedPreviousLocation ? 'The customer has now confirmed the previously suggested area. Do not ask for confirmation again; acknowledge the pickup area and ask for the destination.' : 'Ask the customer to confirm whether the approximate area is correct before treating it as the pickup. Do not ask them to repeat the full address.') + ' If no candidates were returned, ask for one nearby known landmark or ask them to select a map pin.',
+          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup. If the result precision is area, clearly call it an approximate area match and never claim it is the exact home/building. ' + (confirmedPreviousLocation ? 'The customer has now confirmed the previously suggested area. Do not ask for confirmation again; acknowledge the pickup area and ask for the destination.' : 'Ask the customer to confirm whether the approximate area is correct before treating it as the pickup. Do not ask them to repeat the full address.') + (publicLocations.length ? ' Show up to three numbered candidate labels and ask the customer to choose the correct one by replying 1, 2 or 3. Never ask them to repeat the full address.' : ' No verified map match was found. Acknowledge the original address and ask them to tap a map pin or provide only one nearby known landmark; never request the entire address again.'),
         ].join('\n');
       } catch (error) {
         console.warn('DRIVE AI location preflight failed:', error);
@@ -367,8 +394,14 @@ export class AssistantService {
       }
     }
 
+    const normalizedReplyLanguage = String(replyLanguage || 'auto').toLowerCase().split('-')[0];
+    const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage];
+    const voiceLanguageContext = languageName
+      ? 'VOICE LANGUAGE: The customer spoke ' + languageName + ' (' + normalizedReplyLanguage + '). Reply in that same language using its normal writing system. Do not switch to English or Hindi unless the customer asks. For Bengali, reply in natural Bangla using Bengali script; for Arabic, reply in Arabic script. Keep place names and numbers faithful.'
+      : '';
     const modelMessages: ModelMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
+      ...(voiceLanguageContext ? [{ role: 'system' as const, content: voiceLanguageContext }] : []),
       ...(locationContext ? [{ role: 'system' as const, content: locationContext }] : []),
       ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
     ];
@@ -881,8 +914,9 @@ export class AssistantService {
   private isLocationStatement(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /(?:my\s+(?:home|house|address|pickup|current location|location)|i\s+(?:live|stay)\s+(?:at|in)|i(?:'m| am)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\s+(?:basha|bari|thikana|location)|\b(?:basha|bari)\s+hocche|\bami\s+(?:achi|thaki)\b|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা|লোকেশন)|আমি\s*(?:থাকি|আছি)|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
-      || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon)\b/i.test(text);
+    return /(?:my\s+(?:home|house|address|pickup|current location|location)|i\s+(?:live|stay)\s+(?:at|in)|i(?:'m| am)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\s+(?:basha|bari|thikana|location)|\b(?:basha|bari)\s+hocche|\bami\s+(?:achi|thaki)\b|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা|লোকেশন)|আমি\s*(?:থাকি|আছি)|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও|ঢাকা|ধানমন্ডি|গুলশান|বনানী|মিরপুর|উত্তরা|বসুন্ধরা|মতিঝিল|মহাখালী|বাড্ডা|রামপুরা|যাত্রাবাড়ী|যাত্রাবাড়ী|মালিবাগ|মোহাম্মদপুর)/i.test(text)
+      || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon|dhaka|dhanmondi|gulshan|banani|mirpur|uttara|bashundhara|motijheel|mohakhali|badda|rampura|jatrabari|malibagh|mohammadpur)\b/i.test(text)
+      || /(?:रियाजबाग|रियाज़बाग|तालतला|खिलगांव|खिलगाँव|ढाका|धानमंडी|गुलशन|बनानी|मीरपुर|उत्तरा|बशुंधरा|मोतिझील|मोहाखाली|बड्डा|रामपुरा|जात्राबाड़ी|मालिबाग|मोहम्मदपुर)/i.test(text);
   }
 
   private cleanText(value: unknown, maxLength: number): string {
