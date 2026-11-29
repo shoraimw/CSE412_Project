@@ -12,14 +12,14 @@ function haversine(a:{lat:number;lng:number},b:{lat:number;lng:number}){const ra
 export class RidesService{
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService){}
  private db(token:string){return this.database.userClient(token);}
- private async geocode(address:string){const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q='+encodeURIComponent(address+', Bangladesh');const response=await fetch(url,{headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},signal:AbortSignal.timeout(8000)});if(!response.ok)throw new ServiceUnavailableException('Map geocoding is temporarily unavailable.');const rows:any[]=await response.json();if(!rows.length)throw new BadRequestException('Could not find this location. Add a more specific Dhaka address.');return {lat:Number(rows[0].lat),lng:Number(rows[0].lon)};}
+ private async geocode(address:string){const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q='+encodeURIComponent(address+', Bangladesh');const response=await fetch(url,{headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},signal:AbortSignal.timeout(8000)});if(!response.ok)throw new ServiceUnavailableException('Map geocoding is temporarily unavailable.');const rows:any[]=await response.json();if(!rows.length)throw new BadRequestException('Could not find this location. Add a more specific Dhaka address.');return {lat:Number(rows[0].lat),lng:Number(rows[0].lon),label:String(rows[0].display_name||address).slice(0,180)};}
  async estimate(token:string,dto:CreateRideDto){
   if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
   const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
-    ?{lat:dto.pickupLat,lng:dto.pickupLng}
+    ?{lat:dto.pickupLat,lng:dto.pickupLng,label:dto.pickupAddress.trim()}
     :await this.geocode(dto.pickupAddress);
   const destination=dto.destinationLat!==undefined&&dto.destinationLng!==undefined
-    ?{lat:dto.destinationLat,lng:dto.destinationLng}
+    ?{lat:dto.destinationLat,lng:dto.destinationLng,label:dto.destinationAddress.trim()}
     :await this.geocode(dto.destinationAddress);
   const straightKm=haversine(pickup,destination);
   if(!Number.isFinite(straightKm)||straightKm<=0)throw new BadRequestException('Pickup and destination must be different valid locations.');
