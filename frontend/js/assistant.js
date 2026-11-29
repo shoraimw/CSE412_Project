@@ -460,6 +460,7 @@
   }
 
   window.addEventListener('drive-ai-widget-close', discardVoiceRecording);
+  window.addEventListener('pagehide', discardVoiceRecording);
 
   async function startVoiceRecording() {
     if (sending || pendingAction || recording) return;
@@ -559,6 +560,7 @@
 
   $('assistantNewChat').addEventListener('click', () => {
     if (sending) return;
+    if (recording) discardVoiceRecording();
     history = [];
     clearAction();
     clearMatches();
