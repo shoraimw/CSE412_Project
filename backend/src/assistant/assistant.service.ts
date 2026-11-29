@@ -951,9 +951,9 @@ export class AssistantService {
   private isLocationStatement(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /(?:my\s+(?:home|house|address|pickup|current location|location)|i\s+(?:live|stay)\s+(?:at|in)|i(?:'m| am)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\s+(?:basha|bari|thikana|location)|\b(?:basha|bari)\s+hocche|\bami\s+(?:achi|thaki)\b|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা|লোকেশন)|আমি\s*(?:থাকি|আছি)|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও|ঢাকা|ধানমন্ডি|গুলশান|বনানী|মিরপুর|উত্তরা|বসুন্ধরা|মতিঝিল|মহাখালী|বাড্ডা|রামপুরা|যাত্রাবাড়ী|যাত্রাবাড়ী|মালিবাগ|মোহাম্মদপুর)/i.test(text)
-      || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon|dhaka|dhanmondi|gulshan|banani|mirpur|uttara|bashundhara|motijheel|mohakhali|badda|rampura|jatrabari|malibagh|mohammadpur)\b/i.test(text)
-      || /(?:रियाजबाग|रियाज़बाग|तालतला|खिलगांव|खिलगाँव|ढाका|धानमंडी|गुलशन|बनानी|मीरपुर|उत्तरा|बशुंधरा|मोतिझील|मोहाखाली|बड्डा|रामपुरा|जात्राबाड़ी|मालिबाग|मोहम्मदपुर)/i.test(text);
+    return /(?:my\s+(?:home|house|address|pickup|current location|location)|i\s+(?:live|stay)\s+(?:at|in)|i(?:'m| am)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\s+(?:basha|bari|thikana|location)|\b(?:basha|bari)\s+hocche|\bami\s+(?:achi|thaki)\b|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা|লোকেশন)|আমি\s*(?:থাকি|আছি)|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও|ধানমন্ডি|গুলশান|বনানী|মিরপুর|উত্তরা|বসুন্ধরা|মতিঝিল|মহাখালী|বাড্ডা|রামপুরা|যাত্রাবাড়ী|যাত্রাবাড়ী|মালিবাগ|মোহাম্মদপুর)/i.test(text)
+      || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon|dhanmondi|gulshan|banani|mirpur|uttara|bashundhara|motijheel|mohakhali|badda|rampura|jatrabari|malibagh|mohammadpur)\b/i.test(text)
+      || /(?:आमार|अमार)\s*(?:बाशा|बारी|ठिकाना)|(?:रियाजबाग|रियाज़बाग|तालतला|खिलगांव|खिलगाँव|धानमंडी|गुलशन|बनानी|मीरपुर|उत्तरा|बशुंधरा|मोतिझील|मोहाखाली|बड्डा|रामपुरा|जात्राबाड़ी|मालिबाग|मोहम्मदपुर)/i.test(text);
   }
 
   private cleanText(value: unknown, maxLength: number): string {
