@@ -45,7 +45,7 @@ IMPORTANT SAFETY AND ACTION RULES:
 - For Explore requests, ask about preferences if unclear. Offer categories as a short bullet list: Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. The current live Explore catalogue has History, Culture, Nature, Beach, Adventure and Wildlife entries; Food, Shopping and Religious entries may not be available yet. Use search_explore_places for real catalogue results, present matches as a clear bullet list with a short reason to visit, and clearly say when a category has no current listings. Do not invent places.
 - The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
 - Multi-stop itinerary booking and voice input are planned for later DRIVE AI phases. You may recommend places now, but do not claim to have created a multi-stop ride.
-- Women Safety preference must only be enabled when the customer asks for it or explicitly confirms it.
+- Respect a saved Women Safety preference; otherwise enable it only when the customer explicitly asks. If Women Safety is active, do not offer or join shared rides because the current matching system cannot guarantee a safety-compatible co-passenger. Offer a private ride instead.
 - Do not ask for passwords, OTPs, card details, or private payment credentials.
 - Keep the conversation focused on getting around Bangladesh. Use Dhaka as the default city only when the customer has not specified a city for Explore.
 - If the customer asks to book a ride, collect pickup, destination, and vehicle type, then use prepare_ride_confirmation. If they ask to share a ride, search for matches first.
@@ -81,6 +81,7 @@ const TOOL_DEFINITIONS: any[] = [
           pickupAddress: { type: 'string' },
           destinationAddress: { type: 'string' },
           vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
+          womenSafetyPreference: { type: 'boolean', description: 'True only if the customer explicitly wants Women Safety enabled.' },
         },
         required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
         additionalProperties: false,
@@ -138,7 +139,7 @@ export class AssistantService {
     @Inject(TouristService) private readonly tourist: TouristService,
   ) {}
 
-  async chat(token: string, messages: AssistantMessageDto[]) {
+  async chat(userId: string, token: string, messages: AssistantMessageDto[]) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
@@ -224,7 +225,7 @@ export class AssistantService {
         }
 
         try {
-          const result = await this.executeTool(name, args, token);
+          const result = await this.executeTool(name, args, userId, token);
           modelMessages.push({
             role: 'tool',
             tool_call_id: call.id,
@@ -280,12 +281,15 @@ export class AssistantService {
     };
   }
 
-  async prepareSharedJoin(token: string, dto: AssistantSharedJoinDto) {
+  async prepareSharedJoin(userId: string, token: string, dto: AssistantSharedJoinDto) {
     const rideId = this.cleanText(dto.rideId, 64);
     if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rideId)) {
       throw new BadRequestException('Choose a shared ride from the available matches.');
     }
-    const ride = this.toRideDto(dto);
+    const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(dto));
+    if (ride.womenSafetyPreference) {
+      throw new BadRequestException('Shared rides are unavailable while your Women Safety preference is enabled. Choose a private ride instead.');
+    }
     const quote = await this.rides.estimate(token, ride);
     const matches = await this.findSharedMatches(token, ride, quote);
     const match = matches.find((candidate: any) => candidate.ride_id === rideId);
@@ -309,7 +313,7 @@ export class AssistantService {
   async confirm(userId: string, token: string, dto: AssistantConfirmDto) {
     if (dto.actionType === 'create_ride') {
       if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
-      const ride = this.toRideDto(dto.ride);
+      const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(dto.ride));
       const result = await this.rides.create(userId, token, ride);
       return {
         ok: true,
@@ -320,6 +324,9 @@ export class AssistantService {
     }
 
     if (!dto.sharedRide) throw new BadRequestException('The shared-ride confirmation details are missing.');
+    if (await this.hasSavedWomenSafety(userId, token)) {
+      throw new BadRequestException('Shared rides are unavailable while your Women Safety preference is enabled. Choose a private ride instead.');
+    }
     const sharedRide = dto.sharedRide;
     const quote = await this.rides.estimate(token, {
       pickupAddress: sharedRide.pickupAddress,
@@ -344,7 +351,7 @@ export class AssistantService {
     };
   }
 
-  private async executeTool(name: string, args: any, token: string): Promise<{ data: any; pendingAction?: any; suggestedMatches?: any }> {
+  private async executeTool(name: string, args: any, userId: string, token: string): Promise<{ data: any; pendingAction?: any; suggestedMatches?: any }> {
     if (name === 'estimate_ride') {
       const ride = this.toRideDto(args);
       const quote = await this.rides.estimate(token, ride);
@@ -352,7 +359,22 @@ export class AssistantService {
     }
 
     if (name === 'find_shared_ride_matches') {
-      const ride = this.toRideDto(args);
+      const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(args));
+      if (ride.womenSafetyPreference) {
+        return {
+          data: {
+            ok: true,
+            matches: [],
+            safetyRestriction: 'Shared-ride matching is unavailable while Women Safety is enabled because the current platform cannot guarantee a safety-compatible co-passenger. Offer a private ride instead.',
+          },
+          suggestedMatches: {
+            pickupAddress: ride.pickupAddress,
+            destinationAddress: ride.destinationAddress,
+            vehicleType: ride.vehicleType,
+            matches: [],
+          },
+        };
+      }
       const quote = await this.rides.estimate(token, ride);
       const matches = await this.findSharedMatches(token, ride, quote);
       return {
@@ -417,7 +439,7 @@ export class AssistantService {
     }
 
     if (name === 'prepare_ride_confirmation') {
-      const ride = this.toRideDto(args);
+      const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(args));
       const quote = await this.rides.estimate(token, ride);
       return {
         data: { ok: true, confirmationRequired: true, quote: this.publicQuote(quote, ride.vehicleType) },
@@ -431,6 +453,20 @@ export class AssistantService {
 
 
     throw new BadRequestException('That DRIVE AI action is not available.');
+  }
+
+  private async hasSavedWomenSafety(userId: string, token: string): Promise<boolean> {
+    const { data, error } = await this.database.userClient(token)
+      .from('user_safety_preferences').select('women_safety_enabled')
+      .eq('user_id', userId).maybeSingle();
+    if (error) throw new ServiceUnavailableException('Could not verify your saved Women Safety preference. Please try again.');
+    return data?.women_safety_enabled === true;
+  }
+
+  private async applySavedSafetyPreference(userId: string, token: string, ride: CreateRideDto): Promise<CreateRideDto> {
+    if (ride.womenSafetyPreference) return ride;
+    const enabled = await this.hasSavedWomenSafety(userId, token);
+    return { ...ride, womenSafetyPreference: enabled };
   }
 
   private async findSharedMatches(token: string, ride: CreateRideDto, quote: any) {
@@ -485,6 +521,8 @@ export class AssistantService {
       estimatedFare: Number(quote.estimatedFare),
       estimatedDistanceKm: Number(quote.estimatedDistanceKm),
       estimatedDurationMinutes: Number(quote.estimatedDurationMinutes),
+      pickupLabel: String(quote.pickup?.label || ''),
+      destinationLabel: String(quote.destination?.label || ''),
       pickup: quote.pickup,
       destination: quote.destination,
       routeSummary: {
