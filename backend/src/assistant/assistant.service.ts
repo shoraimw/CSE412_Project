@@ -267,9 +267,9 @@ export class AssistantService {
       /करबो/i, /दिबो/i, /आछे/i, /चाई/i, /एखाने/i, /बोलबो/i,
     ];
     const romanBanglaMarkers = [
-      /\\bamar\\b/i, /\\baamar\\b/i, /\\bami\\b/i, /\\bbasha\\b/i,
-      /\\bbari\\b/i, /\\bhocche\\b/i, /\\bkothay\\b/i, /\\bjabo\\b/i,
-      /\\bkorbo\\b/i, /\\bdiben\\b/i, /\\bache\\b/i, /\\bapni\\b/i,
+      /\bamar\b/i, /\baamar\b/i, /\bami\b/i, /\bbasha\b/i,
+      /\bbari\b/i, /\bhocche\b/i, /\bkothay\b/i, /\bjabo\b/i,
+      /\bkorbo\b/i, /\bdiben\b/i, /\bache\b/i, /\bapni\b/i,
     ];
     const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
     const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
@@ -285,7 +285,7 @@ export class AssistantService {
           initial_prompt: 'বাংলা ভাষায় বলা কথাগুলো বাংলাতেই লিখুন, অনুবাদ করবেন না। ঢাকা, রিয়াজবাগ, তালতলা, খিলগাঁও, ধানমন্ডি, গুলশান, বনানী, মিরপুর, উত্তরা।',
         });
         const banglaText = String(banglaRetry?.text || banglaRetry?.transcription_info?.text || '').trim();
-        if (banglaText && /[\\u0980-\\u09FF]/.test(banglaText)) {
+        if (banglaText && /[\u0980-\u09FF]/.test(banglaText)) {
           transcription = banglaRetry;
         }
       } catch (error) {
