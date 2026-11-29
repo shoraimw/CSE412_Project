@@ -762,17 +762,7 @@
     status.textContent = 'Finding your current GPS location…';
     try {
       await rememberCurrentLocation();
-      const hasPendingLocationRequest = history.some(message =>
-        message.role === 'user' && isCurrentLocationIntent(message.content)
-      );
-      if (hasPendingLocationRequest) {
-        await sendMessage('Use my current GPS location as my pickup for this trip.');
-      } else {
-        const reply = 'Your current location is ready. Tell me where you want to go, and I can use this as your pickup.';
-        appendMessage('assistant', reply);
-        addHistory('assistant', reply);
-        status.textContent = 'Current location ready. Your GPS will be used only when you ask for a pickup from here.';
-      }
+      await sendMessage('Use my current GPS location as my pickup for this trip.');
     } catch (error) {
       const reply = browserLocationError(error);
       status.textContent = reply;
