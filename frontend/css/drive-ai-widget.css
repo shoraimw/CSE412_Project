@@ -81,3 +81,8 @@
 .assistant-message.user .assistant-speak-button{display:none}
 @media(max-width:640px){.assistant-voice-hint{display:none}.assistant-voice-controls{padding-left:12px;padding-right:12px}}
 .assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
+.assistant-action-stops{display:grid;gap:6px;margin:10px 0 0;padding:10px 12px;border:1px solid #e8eee8;border-radius:10px;background:#fff}
+.assistant-action-stops strong{font-size:10px}
+.assistant-action-stop{display:flex;align-items:flex-start;gap:8px;color:#333;font-size:10px;line-height:1.5}
+.assistant-action-stop span{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#f1f3f1;font-size:9px;font-weight:800}
+.assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
