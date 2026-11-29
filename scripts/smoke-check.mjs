@@ -341,6 +341,9 @@ if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').inclu
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
+  for(const token of ["drive_consume_ai_voice_request","await this.consumeQuota(token, true)","this.chat(userId, token, messages, true)"]){
+    if(!aiService.includes(token))failures.push('DRIVE AI voice quota protection is missing '+token+'.');
+  }
   for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, confirmedRide, freshQuote)"]){
     if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
   }
@@ -432,6 +435,14 @@ else{
   const aiThreeMinuteQuotaMigration=readFileSync(aiThreeMinuteQuotaMigrationPath,'utf8');
   for(const token of ["'passenger', 'driver', 'vehicle_owner'","drive-ai-global-24h","globalDailyLimit", "200"]){
     if(!aiThreeMinuteQuotaMigration.includes(token))failures.push('DRIVE AI multi-role quota migration is missing '+token+'.');
+  }
+}
+const aiVoiceBudgetMigrationPath=path.join(root,'supabase','migrations','20261129203000_drive_ai_voice_budget_guard.sql');
+if(!existsSync(aiVoiceBudgetMigrationPath))failures.push('Missing separate daily voice budget migration.');
+else{
+  const aiVoiceBudgetMigration=readFileSync(aiVoiceBudgetMigrationPath,'utf8');
+  for(const token of ['is_voice','drive_consume_ai_voice_request','voice_daily_limit','voice_global_limit','voiceDailyLimit','globalVoiceDailyLimit']){
+    if(!aiVoiceBudgetMigration.includes(token))failures.push('DRIVE AI voice budget migration is missing '+token+'.');
   }
 }
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
