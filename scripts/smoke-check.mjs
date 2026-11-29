@@ -358,6 +358,8 @@ if(existsSync(assistantServicePath)){
     "romanBanglaMarkers",
     "likelyBanglaDespiteDevanagari",
     "likelyBanglish",
+    "hasArabicPhraseMarkers",
+    "condition_on_previous_text: false",
     "retryLanguage",
     "if (retryText && retryHasExpectedScript)",
     "VOICE_LANGUAGE_NAMES",
