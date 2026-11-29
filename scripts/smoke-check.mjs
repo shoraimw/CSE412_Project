@@ -361,7 +361,7 @@ if(existsSync(assistantServicePath)){
     "retryLanguage",
     "VOICE_LANGUAGE_NAMES",
     "VOICE LANGUAGE: The customer spoke ",
-    "language: 'bn'",
+    "const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish",
     "chat_template_kwargs: { enable_thinking: false, clear_thinking: true }",
     "name: 'search_locations'",
     "await this.rides.searchLocations(locationSourceMessage)",
