@@ -315,8 +315,7 @@ export class AssistantService {
           const retryHasExpectedScript = retryLanguage === 'bn'
             ? /[\u0980-\u09FF]/.test(retryText)
             : /[\u0600-\u06FF]/.test(retryText);
-          const retryCode = String(retry?.transcription_info?.language || retry?.language || '').toLowerCase().split('-')[0];
-          if (retryText && (retryHasExpectedScript || retryCode === retryLanguage)) {
+          if (retryText && retryHasExpectedScript) {
             transcription = retry;
             transcriptText = retryText;
             detectedLanguage = retryLanguage;
