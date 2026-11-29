@@ -34,7 +34,9 @@
   function speechLocale() {
     const selected = voiceLanguage?.value || 'auto';
     if (selected !== 'auto') return voiceLocales[selected] || selected;
-    const detected = String(lastDetectedLanguage || '').split('-')[0].toLowerCase();
+    const raw = String(lastDetectedLanguage || '').split('-')[0].toLowerCase();
+    const aliases = { bangla:'bn', bengali:'bn', english:'en', arabic:'ar', chinese:'zh', mandarin:'zh', hindi:'hi', urdu:'ur', japanese:'ja', korean:'ko', french:'fr', spanish:'es', german:'de', russian:'ru', thai:'th', malay:'ms', indonesian:'id', turkish:'tr', portuguese:'pt', nepali:'ne' };
+    const detected = aliases[raw] || raw;
     return voiceLocales[detected] || navigator.language || 'en-US';
   }
 
