@@ -143,7 +143,50 @@ export class RidesService{
   }
   return results.slice(0,6);
  }
- private async geocode(address:string){
+ async reverseGeocodeCurrentLocation(lat:number,lng:number,accuracy?:number){
+  if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180){
+   throw new BadRequestException('The browser returned an invalid GPS location. Please try again.');
+  }
+  let label='Current GPS location';
+  try{
+   const params=new URLSearchParams({lat:String(lat),lon:String(lng),lang:'en'});
+   const response=await fetch('https://photon.komoot.io/reverse?'+params.toString(),{
+    headers:{Accept:'application/json','User-Agent':'DRIVE-CSE412-Academic-Project/1.0'},
+    signal:AbortSignal.timeout(5000),
+   });
+   if(response.ok){
+    const data:any=await response.json();
+    const properties=data.features?.[0]?.properties;
+    if(properties)label=this.photonLabel(properties);
+   }
+  }catch(error){
+   console.warn('DRIVE GPS reverse geocoding provider unavailable:',error);
+  }
+  if(label==='Current GPS location'){
+   try{
+    const params=new URLSearchParams({format:'jsonv2',lat:String(lat),lon:String(lng),zoom:'16',addressdetails:'1'});
+    const response=await fetch('https://nominatim.openstreetmap.org/reverse?'+params.toString(),{
+     headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0','Accept-Language':'en'},
+     signal:AbortSignal.timeout(5000),
+    });
+    if(response.ok){
+     const data:any=await response.json();
+     const address=data.address||{};
+     const parts=[data.name,address.road,address.neighbourhood,address.suburb,address.city||address.town||address.village,address.state,address.country]
+      .map((value:any)=>String(value||'').trim()).filter(Boolean);
+     if(parts.length)label=parts.filter((value:string,index:number)=>parts.indexOf(value)===index).slice(0,5).join(', ');
+    }
+   }catch(error){
+    console.warn('DRIVE GPS fallback reverse geocoder unavailable:',error);
+   }
+  }
+  return {
+   lat,lng,label,
+   precision:Number.isFinite(accuracy)&&Number(accuracy)>250?'approximate GPS':'GPS',
+   accuracy:Number.isFinite(accuracy)?Number(accuracy):null,
+  };
+ }
+ async geocode(address:string){
   const rows=await this.searchLocations(address);
   if(!rows.length)throw new BadRequestException('I could not match that place yet. Please confirm the area or nearest landmark; you do not need to repeat your full address.');
   const best=rows[0];
@@ -218,7 +261,9 @@ export class RidesService{
     throw new BadRequestException('One selected Explore place does not have verified map coordinates.');
   }
 
-  const pickup=await this.geocode(dto.pickupAddress);
+  const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
+    ?{lat:dto.pickupLat,lng:dto.pickupLng,label:dto.pickupAddress.trim()}
+    :await this.geocode(dto.pickupAddress);
   const points=[pickup,...selected.map((place:any)=>({lat:Number(place.latitude),lng:Number(place.longitude)}))];
   const route=await this.routes.optimizeStops(points);
   const orderedPlaces=route.orderedInputIndices.slice(1).map((inputIndex:number)=>selected[inputIndex-1]);

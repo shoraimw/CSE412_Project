@@ -16,6 +16,7 @@
   const micButton = $('assistantMic');
   const voiceLanguage = $('assistantVoiceLanguage');
   const voiceStopButton = $('assistantVoiceStop');
+  const useLocationButton = $('assistantUseLocation');
   let history = [];
   let pendingAction = null;
   let sending = false;
@@ -26,12 +27,80 @@
   let recording = false;
   let voiceModeEnabled = false;
   let lastDetectedLanguage = 'auto';
+  let currentLocation = null;
+  let currentLocationAt = 0;
+  let locationPreflightPending = false;
+  const CURRENT_LOCATION_TTL_MS = 3 * 60 * 1000;
 
   const voiceLocales = {
     bn:'bn-BD', en:'en-US', ar:'ar-SA', zh:'zh-CN', hi:'hi-IN', ur:'ur-PK',
     ja:'ja-JP', ko:'ko-KR', fr:'fr-FR', es:'es-ES', de:'de-DE', ru:'ru-RU',
     th:'th-TH', ms:'ms-MY', id:'id-ID', tr:'tr-TR', it:'it-IT', pt:'pt-PT', ne:'ne-NP'
   };
+
+  function isCurrentLocationIntent(value) {
+    const text = String(value || '').trim();
+    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|\bmy\s+(?:current\s+)?location\b|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b/i.test(text)
+      || /(?:আমার\s*(?:বর্তমান\s*)?(?:লোকেশন|অবস্থান)|লোকেশন\s*ডিটেক্ট|এখান\s*থেকে|আমি\s*এখন\s*কোথায়|আমার\s*জিপিএস)/i.test(text)
+      || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text)
+      || /(?:موقعي الحالي|حدد موقعي|مكاني الحالي|من هنا|أين أنا|اين انا)/i.test(text)
+      || /(?:मेरी लोकेशन|मेरा स्थान|मेरी वर्तमान स्थिति|यहीं से|मैं कहाँ हूँ|मैं कहां हूं)/i.test(text)
+      || /(?:میری لوکیشن|میرا مقام|میری موجودہ جگہ|یہاں سے|میں کہاں ہوں)/i.test(text);
+  }
+
+  function freshCurrentLocation() {
+    if (!currentLocation || Date.now() - currentLocationAt > CURRENT_LOCATION_TTL_MS) return null;
+    return { ...currentLocation };
+  }
+
+  function browserLocationError(error) {
+    if (error?.code === 1) return 'Location permission is blocked. In Chrome, open the site controls beside the address bar → Site settings → Location → Allow, then return and tap “Use my location”. You do not need to type your address.';
+    if (error?.code === 2) return 'Your device could not determine its location. Turn on device location services and tap “Use my location” again.';
+    if (error?.code === 3) return 'Location lookup timed out. Please tap “Use my location” once more.';
+    if (!navigator.geolocation) return 'This browser does not support location access. Open DRIVE in a browser with geolocation enabled.';
+    return error?.message || 'Could not get your current location. Tap “Use my location” and try again.';
+  }
+
+  function requestBrowserLocation() {
+    return new Promise((resolve, reject) => {
+      if (!navigator.geolocation) {
+        reject(new Error('Geolocation is not supported by this browser.'));
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        position => {
+          const coords = position.coords || {};
+          const lat = Number(coords.latitude);
+          const lng = Number(coords.longitude);
+          const accuracy = Number(coords.accuracy);
+          if (!Number.isFinite(lat) || !Number.isFinite(lng)
+            || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+            reject(new Error('The browser returned an invalid GPS location.'));
+            return;
+          }
+          resolve({
+            lat,
+            lng,
+            ...(Number.isFinite(accuracy) && accuracy >= 0 ? { accuracy } : {}),
+          });
+        },
+        reject,
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 30000 }
+      );
+    });
+  }
+
+  async function rememberCurrentLocation() {
+    const location = await requestBrowserLocation();
+    currentLocation = location;
+    currentLocationAt = Date.now();
+    if (useLocationButton) {
+      useLocationButton.textContent = '⌖ Location ready';
+      useLocationButton.classList.add('location-ready');
+      useLocationButton.title = 'Refresh your current GPS pickup';
+    }
+    return freshCurrentLocation();
+  }
 
   function speechLocale() {
     const selected = voiceLanguage?.value || 'auto';
@@ -365,10 +434,38 @@
 
   async function sendMessage(text) {
     const message = String(text || '').trim();
-    if (!message || sending || pendingAction) return;
+    if (!message || sending || pendingAction || locationPreflightPending) return;
     if (!hasActiveSession()) {
       showSignInPrompt();
       return;
+    }
+    let locationForRequest = freshCurrentLocation();
+    if (isCurrentLocationIntent(message) && !locationForRequest) {
+      locationPreflightPending = true;
+      sendButton.disabled = true;
+      input.disabled = true;
+      status.className = 'assistant-input-note';
+      status.textContent = 'Requesting your current GPS location…';
+      try {
+        locationForRequest = await rememberCurrentLocation();
+      } catch (error) {
+        appendMessage('user', message);
+        addHistory('user', message);
+        input.value = '';
+        const reply = browserLocationError(error);
+        appendMessage('assistant', reply);
+        addHistory('assistant', reply);
+        status.textContent = reply;
+        status.className = 'assistant-input-note error';
+        locationPreflightPending = false;
+        sendButton.disabled = false;
+        input.disabled = false;
+        if (micButton) micButton.disabled = false;
+        return;
+      }
+      locationPreflightPending = false;
+      sendButton.disabled = false;
+      input.disabled = false;
     }
     const historyBeforeRequest = history.slice();
     sending = true;
@@ -390,7 +487,10 @@
     try {
       const result = await driveRequest('/assistant/chat', {
         method: 'POST',
-        body: JSON.stringify({ messages: history })
+        body: JSON.stringify({
+          messages: history,
+          ...(locationForRequest ? { currentLocation: locationForRequest } : {}),
+        })
       });
       thinking.remove();
       const reply = result.message || 'How else can I help with your journey?';
@@ -467,12 +567,13 @@
         reader.onerror = () => reject(new Error('The voice recording could not be read.'));
         reader.readAsDataURL(blob);
       });
-      const result = await driveRequest('/assistant/voice', {
+      let result = await driveRequest('/assistant/voice', {
         method: 'POST',
         body: JSON.stringify({
           messages: history.slice(-11),
           audioBase64,
-          language: voiceLanguage?.value || 'auto'
+          language: voiceLanguage?.value || 'auto',
+          ...(freshCurrentLocation() ? { currentLocation: freshCurrentLocation() } : {}),
         })
       });
       thinking.remove();
@@ -481,6 +582,28 @@
       lastDetectedLanguage = result.detectedLanguage || voiceLanguage?.value || 'auto';
       appendMessage('user', transcript);
       addHistory('user', transcript);
+
+      if (isCurrentLocationIntent(transcript) && !freshCurrentLocation()) {
+        status.textContent = 'Detecting your current GPS location…';
+        try {
+          const gps = await rememberCurrentLocation();
+          result = await driveRequest('/assistant/chat', {
+            method: 'POST',
+            body: JSON.stringify({
+              messages: history,
+              currentLocation: gps,
+              replyLanguage: result.detectedLanguage || 'auto',
+            })
+          });
+        } catch (error) {
+          result = {
+            message: browserLocationError(error),
+            pendingAction: null,
+            suggestedMatches: null,
+          };
+        }
+      }
+
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
@@ -561,7 +684,7 @@
       });
       const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
       const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported?.(type));
-      const recorderOptions = { audioBitsPerSecond: 32000 };
+      const recorderOptions = { audioBitsPerSecond: 48000 };
       if (mimeType) recorderOptions.mimeType = mimeType;
       mediaRecorder = new MediaRecorder(mediaStream, recorderOptions);
       recordingChunks = [];
@@ -587,7 +710,7 @@
         }
         if (blob.size) void sendVoiceBlob(blob);
       };
-      mediaRecorder.start();
+      mediaRecorder.start(1000);
       recording = true;
       input.disabled = true;
       sendButton.disabled = true;
@@ -635,6 +758,26 @@
     }
   });
   voiceStopButton?.addEventListener('click', stopVoiceMode);
+  useLocationButton?.addEventListener('click', async () => {
+    if (sending || pendingAction || locationPreflightPending) return;
+    if (!hasActiveSession()) {
+      showSignInPrompt();
+      return;
+    }
+    useLocationButton.disabled = true;
+    status.className = 'assistant-input-note';
+    status.textContent = 'Finding your current GPS location…';
+    try {
+      await rememberCurrentLocation();
+      await sendMessage('Use my current GPS location as my pickup for this trip.');
+    } catch (error) {
+      const reply = browserLocationError(error);
+      status.textContent = reply;
+      status.className = 'assistant-input-note error';
+    } finally {
+      useLocationButton.disabled = false;
+    }
+  });
 
   input.addEventListener('input', () => {
     input.style.height = 'auto';
@@ -660,6 +803,13 @@
     if (sending) return;
     if (recording) discardVoiceRecording();
     history = [];
+    currentLocation = null;
+    currentLocationAt = 0;
+    if (useLocationButton) {
+      useLocationButton.textContent = '⌖ Use my location';
+      useLocationButton.classList.remove('location-ready');
+      useLocationButton.title = 'Allow DRIVE AI to use your current GPS position as pickup';
+    }
     clearAction();
     clearMatches();
     messageList.replaceChildren();
