@@ -291,6 +291,15 @@ export class AssistantService {
       } catch (retryError) {
         console.warn('DRIVE AI empty-transcript retry failed:', retryError);
       }
+      if (!transcriptText) {
+        try {
+          const fallback: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
+          const fallbackText = String(fallback?.text || fallback?.transcription_info?.text || '').trim();
+          if (fallbackText) transcription = fallback, transcriptText = fallbackText;
+        } catch (fallbackError) {
+          console.warn('DRIVE AI standard Whisper empty-transcript fallback failed:', fallbackError);
+        }
+      }
     }
     let detectedLanguage = requestedLanguage !== 'auto'
       ? requestedLanguage
