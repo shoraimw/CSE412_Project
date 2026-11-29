@@ -375,6 +375,7 @@ export class AssistantService {
           parallel_tool_calls: false,
           max_tokens: 700,
           temperature: 0.2,
+          chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
         });
       } catch (error) {
         console.error('DRIVE AI inference failed:', error);
@@ -435,6 +436,7 @@ export class AssistantService {
               tool_choice: 'none',
               max_tokens: 450,
               temperature: 0.2,
+              chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
             });
             const finalText = final?.choices?.[0]?.message?.content;
             return {
@@ -463,6 +465,7 @@ export class AssistantService {
       tool_choice: 'none',
       max_tokens: 500,
       temperature: 0.2,
+      chat_template_kwargs: { enable_thinking: false, clear_thinking: true },
     });
     const finalText = finalResponse?.choices?.[0]?.message?.content;
     return {
