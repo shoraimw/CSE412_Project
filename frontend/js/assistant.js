@@ -52,12 +52,16 @@
 
   function clearAction() {
     pendingAction = null;
+    input.disabled = false;
+    sendButton.disabled = false;
     actionCard.hidden = true;
     actionCard.replaceChildren();
   }
 
   function renderAction(action) {
     pendingAction = action;
+    input.disabled = true;
+    sendButton.disabled = true;
     actionCard.replaceChildren();
     actionCard.hidden = false;
 
