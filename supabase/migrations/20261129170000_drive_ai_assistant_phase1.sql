@@ -129,12 +129,12 @@ BEGIN
         sin(radians(q.pickup_lat - p_pickup_lat) / 2.0) ^ 2
         + cos(radians(p_pickup_lat)) * cos(radians(q.pickup_lat))
         * sin(radians(q.pickup_lng - p_pickup_lng) / 2.0) ^ 2
-      ))) AS pickup_km,
+      )))) AS pickup_km,
       6371.0 * 2.0 * asin(least(1.0, sqrt(greatest(0.0,
         sin(radians(q.destination_lat - p_destination_lat) / 2.0) ^ 2
         + cos(radians(p_destination_lat)) * cos(radians(q.destination_lat))
         * sin(radians(q.destination_lng - p_destination_lng) / 2.0) ^ 2
-      ))) AS destination_km
+      )))) AS destination_km
     FROM public.rides r
     JOIN public.ride_requests q ON q.id = r.request_id
     LEFT JOIN LATERAL (
