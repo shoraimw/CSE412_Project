@@ -143,7 +143,7 @@ export class RidesService{
   }
   return results.slice(0,6);
  }
- private async reverseGeocodeCurrentLocation(lat:number,lng:number,accuracy?:number){
+ async reverseGeocodeCurrentLocation(lat:number,lng:number,accuracy?:number){
   if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<-90||lat>90||lng<-180||lng>180){
    throw new BadRequestException('The browser returned an invalid GPS location. Please try again.');
   }
