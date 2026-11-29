@@ -313,6 +313,7 @@ export class AssistantService {
       p_pickup_lng: quote.pickup.lng,
       p_destination_lat: quote.destination.lat,
       p_destination_lng: quote.destination.lng,
+      p_vehicle_type: sharedRide.vehicleType,
     });
     if (error || !data) throw new BadRequestException(error?.message || 'This shared ride is no longer available.');
     return {
