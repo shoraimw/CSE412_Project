@@ -40,8 +40,8 @@ export class AssistantSharedJoinDto {
 }
 
 export class AssistantConfirmDto {
-  @IsIn(['create_ride', 'join_shared_ride'])
-  actionType!: 'create_ride' | 'join_shared_ride';
+  @IsIn(['create_ride', 'create_multi_stop_ride', 'join_shared_ride'])
+  actionType!: 'create_ride' | 'create_multi_stop_ride' | 'join_shared_ride';
 
   @IsOptional()
   @ValidateNested()
