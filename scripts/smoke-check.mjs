@@ -397,6 +397,7 @@ else{
 }
 const routesServicePath=path.join(root,'backend','src','routes','routes.service.ts');
 if(!existsSync(routesServicePath)||!readFileSync(routesServicePath,'utf8').includes('async optimizeStops('))failures.push('Backend must optimize the order of multiple Explore stops.');
+if(!existsSync(routesServicePath)||!readFileSync(routesServicePath,'utf8').includes('destination=any'))failures.push('OSRM must be allowed to optimize the final stop as well as intermediate Explore stops.');
 const rideDtoPath=path.join(root,'backend','src','rides','rides.dto.ts');
 if(!existsSync(rideDtoPath)||!readFileSync(rideDtoPath,'utf8').includes('routeStopIds?:string[]'))failures.push('Ride booking DTO must validate selected Explore stop IDs.');
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Driver workspace must show every ordered Explore stop.');
