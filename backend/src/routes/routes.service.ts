@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { OptimizeRouteDto } from './routes.dto';
 
 const EARTH_RADIUS_KM = 6371;
@@ -100,6 +100,66 @@ export class RoutesService {
     const responsePromise = this.osrmQueue.then(execute, execute);
     this.osrmQueue = responsePromise.then(() => undefined, () => undefined);
     return responsePromise;
+  }
+
+  async optimizeStops(points: Array<{ lat: number; lng: number }>) {
+    if (!Array.isArray(points) || points.length < 3 || points.length > 11) {
+      throw new ServiceUnavailableException('A multi-stop road route needs a pickup and 2–10 valid stops.');
+    }
+    for (const point of points) {
+      if (!Number.isFinite(point.lat) || !Number.isFinite(point.lng)
+        || point.lat < -90 || point.lat > 90 || point.lng < -180 || point.lng > 180) {
+        throw new ServiceUnavailableException('A selected Explore stop has invalid map coordinates.');
+      }
+    }
+    const coordinates = points.map(point => String(point.lng) + ',' + String(point.lat)).join(';');
+    const url = OSRM_BASE_URL + '/trip/v1/driving/' + coordinates
+      + '?roundtrip=false&source=first&destination=last&overview=full&geometries=geojson&steps=false';
+    try {
+      const response = await this.fetchOsrm(url);
+      if (!response.ok) throw new Error('OSRM trip service returned an error');
+      const data: any = await response.json();
+      const trip = data.trips?.[0];
+      if (data.code !== 'Ok' || !trip || !Array.isArray(data.waypoints)
+        || data.waypoints.length !== points.length || !Array.isArray(trip.legs)
+        || trip.legs.length !== points.length - 1) {
+        throw new Error('OSRM did not return a complete multi-stop road route');
+      }
+      const orderedInputIndices = data.waypoints
+        .map((waypoint: any, inputIndex: number) => ({
+          inputIndex,
+          routeIndex: Number(waypoint.waypoint_index),
+        }))
+        .sort((a: any, b: any) => a.routeIndex - b.routeIndex)
+        .map((item: any) => item.inputIndex);
+      if (orderedInputIndices.length !== points.length
+        || orderedInputIndices[0] !== 0
+        || orderedInputIndices[orderedInputIndices.length - 1] !== points.length - 1
+        || new Set(orderedInputIndices).size !== points.length) {
+        throw new Error('OSRM returned an invalid stop order');
+      }
+      const distanceKm = Number((Number(trip.distance) / 1000).toFixed(2));
+      const durationMinutes = Math.max(1, Math.round(Number(trip.duration) / 60));
+      if (!Number.isFinite(distanceKm) || distanceKm <= 0 || !Number.isFinite(durationMinutes)) {
+        throw new Error('OSRM returned invalid multi-stop route metrics');
+      }
+      return {
+        provider: 'OpenStreetMap OSRM Trip',
+        trafficStatus: 'unavailable' as const,
+        orderedInputIndices,
+        legs: trip.legs.map((leg: any) => ({
+          distanceKm: Number((Number(leg.distance) / 1000).toFixed(2)),
+          durationMinutes: Math.max(1, Math.round(Number(leg.duration) / 60)),
+        })),
+        distanceKm,
+        durationMinutes,
+        geometry: trip.geometry || null,
+        note: 'Stop order and road distance are optimized using OpenStreetMap OSRM. Live traffic is not included.',
+      };
+    } catch (error) {
+      console.warn('DRIVE multi-stop route optimization failed:', error);
+      throw new ServiceUnavailableException('The multi-stop road-routing service is temporarily unavailable. No approximate fare or booking was created; please try again.');
+    }
   }
 
   private async calculateOsrm(dto: OptimizeRouteDto, preference: string): Promise<RouteResult> {
