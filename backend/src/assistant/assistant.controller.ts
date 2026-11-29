@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Post, Req, UseGuards, Inject } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
-import { AssistantChatDto, AssistantConfirmDto, AssistantSharedJoinDto } from './assistant.dto';
+import { AssistantChatDto, AssistantConfirmDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
 import { AssistantService } from './assistant.service';
 
 type AssistantRequest = Request & {
@@ -17,27 +17,33 @@ type AssistantRequest = Request & {
 export class AssistantController {
   constructor(@Inject(AssistantService) private readonly assistant: AssistantService) {}
 
+  private assertCustomerCapable(request: AssistantRequest) {
+    if (!['passenger', 'driver', 'vehicle_owner'].includes(request.user.role)) {
+      throw new ForbiddenException('DRIVE AI is available to customer, driver and vehicle-owner accounts.');
+    }
+  }
+
   @Post('chat')
   async chat(@Req() request: AssistantRequest, @Body() dto: AssistantChatDto) {
-    if (request.user.role !== 'passenger') {
-      throw new ForbiddenException('DRIVE AI ride assistance is available to customer accounts.');
-    }
+    this.assertCustomerCapable(request);
     return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages);
   }
 
   @Post('prepare-shared-join')
   async prepareSharedJoin(@Req() request: AssistantRequest, @Body() dto: AssistantSharedJoinDto) {
-    if (request.user.role !== 'passenger') {
-      throw new ForbiddenException('Only customer accounts can prepare a shared-ride join.');
-    }
+    this.assertCustomerCapable(request);
     return this.assistant.prepareSharedJoin(request.user.id, request.user.accessToken, dto);
+  }
+
+  @Post('voice')
+  async voice(@Req() request: AssistantRequest, @Body() dto: AssistantVoiceDto) {
+    this.assertCustomerCapable(request);
+    return this.assistant.voiceChat(request.user.id, request.user.accessToken, dto);
   }
 
   @Post('confirm')
   async confirm(@Req() request: AssistantRequest, @Body() dto: AssistantConfirmDto) {
-    if (request.user.role !== 'passenger') {
-      throw new ForbiddenException('Only customer accounts can confirm an AI-prepared ride action.');
-    }
+    this.assertCustomerCapable(request);
     return this.assistant.confirm(request.user.id, request.user.accessToken, dto);
   }
 }
