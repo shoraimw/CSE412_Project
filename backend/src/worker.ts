@@ -52,10 +52,10 @@ async function createHandler(bindings: Env) {
   });
 
   const app = await NestFactory.create(AppModule, { bodyParser: false });
-  // Voice recordings are base64-encoded JSON. Raise Express's default 100 KB limit
-  // to a bounded 2 MB so the documented 30-second recording can reach Whisper.
-  app.use(express.json({ limit: '2mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+  // Voice recordings are base64-encoded JSON. Keep a bounded 8 MB parser limit
+  // for 3-minute, low-bitrate voice messages plus recent chat context.
+  app.use(express.json({ limit: '8mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '8mb' }));
   app.setGlobalPrefix('api');
   app.enableCors(getCorsOptions());
   app.useGlobalPipes(new ValidationPipe({
