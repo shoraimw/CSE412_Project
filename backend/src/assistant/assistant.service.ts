@@ -356,7 +356,7 @@ export class AssistantService {
         const locationChanged = (!!previousPickupLabel && !!currentPickupLabel && previousPickupLabel !== currentPickupLabel)
           || (!!previousDestinationLabel && !!currentDestinationLabel && previousDestinationLabel !== currentDestinationLabel);
         const previousStopOrder = Array.isArray(dto.quote?.routeStops)
-          ? dto.quote!.routeStops.map((stop: any) => String(stop.placeId)).join('|') : '';
+          ? (dto.quote!.routeStops as any[]).map((stop: any) => String(stop.placeId)).join('|') : '';
         const currentStopOrder = Array.isArray(freshQuote.routeStops)
           ? freshQuote.routeStops.map((stop: any) => String(stop.placeId)).join('|') : '';
         const stopOrderChanged = previousStopOrder !== currentStopOrder;
@@ -381,6 +381,21 @@ export class AssistantService {
         destinationLng: Number(freshQuote.destination.lng),
       };
       const result = await this.rides.create(userId, token, confirmedRide, freshQuote);
+      let savedPlanId: string | null = null;
+      if (dto.actionType === 'create_multi_stop_ride') {
+        try {
+          const savedPlan = await this.tourist.saveOptimizedPlan(userId, token, {
+            city: ride.routeStopCity || '',
+            routeStops: freshQuote.routeStops,
+            origin: { lat: Number(freshQuote.pickup.lat), lng: Number(freshQuote.pickup.lng) },
+            totalDistanceKm: Number(freshQuote.estimatedDistanceKm),
+            approximateTravelMinutes: Number(freshQuote.estimatedDurationMinutes),
+          });
+          savedPlanId = savedPlan.id;
+        } catch (error) {
+          console.warn('DRIVE AI ride was created, but its Explore plan could not be saved:', error);
+        }
+      }
       return {
         ok: true,
         actionType: dto.actionType,
@@ -388,6 +403,7 @@ export class AssistantService {
           ? 'Your multi-stop Explore ride request has been created with all selected stops. A nearby eligible driver can now accept it.'
           : 'Your ride request has been created. A nearby eligible driver can now accept it.',
         finalQuote: this.publicQuote(freshQuote, ride.vehicleType),
+        savedPlanId,
         result,
       };
     }
