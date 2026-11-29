@@ -330,6 +330,8 @@ if(!existsSync(assistantPagePath))failures.push('Missing DRIVE AI customer page.
 if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.');
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
+if(!existsSync(assistantControllerPath)||!['passenger','driver','vehicle_owner'].every(role=>readFileSync(assistantControllerPath,'utf8').includes("'"+role+"'")))failures.push('DRIVE AI must allow Passenger, Driver and Vehicle Owner accounts.');
+if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@Post('voice')"))failures.push('DRIVE AI must expose the authenticated multilingual voice endpoint.');
 if(!existsSync(assistantModulePath)||!readFileSync(assistantModulePath,'utf8').includes('RidesModule, TouristModule'))failures.push('DRIVE AI must reuse the existing ride and Explore modules.');
 if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?: DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
@@ -342,6 +344,7 @@ if(existsSync(assistantServicePath)){
   if(!aiService.includes("required: ['pickupAddress', 'destinationAddress', 'vehicleType']"))failures.push('AI booking must default to a private one-seat ride instead of asking unnecessary safety/sharing questions.');
   if(!aiService.includes('applySavedSafetyPreference')||!aiService.includes('Shared rides are unavailable while your Women Safety preference is enabled'))failures.push('DRIVE AI must respect saved Women Safety settings and prevent unsafe shared-ride matching.');
   if(!aiService.includes('quoteChanged')||!aiService.includes('this.rides.create(userId, token, confirmedRide, freshQuote)'))failures.push('AI ride booking must require renewed confirmation if the live fare or route changes.');
+  if(!aiService.includes('@cf/openai/whisper-large-v3-turbo')||!aiService.includes('async voiceChat('))failures.push('DRIVE AI must transcribe multilingual voice messages with Whisper.');
 }
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('rows[0].display_name'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('trustedEstimateValid'))failures.push('AI-confirmed fare quotes must be preserved when the ride request is created.');
@@ -350,12 +353,19 @@ if(existsSync(assistantScriptPath)){
   for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","quote: pendingAction.quote","result.quoteChanged","Confirm ride request","Confirm shared ride"]){
     if(!assistantScript.includes(token))failures.push('DRIVE AI UI is missing '+token+'.');
   }
+  for(const token of ["driveRequest('/assistant/voice'","MediaRecorder","speechSynthesis","showSignInPrompt"]){
+    if(!assistantScript.includes(token))failures.push('DRIVE AI voice and account handling is missing '+token+'.');
+  }
 }
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantForm"'))failures.push('DRIVE AI page must expose the text chat composer.');
-if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('voice input is planned for the next phase'))failures.push('DRIVE AI must clearly distinguish live text chat from planned voice support.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantMic"')||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceLanguage"'))failures.push('DRIVE AI must expose a voice recorder and language selector.');
 if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('action.quote?.pickupLabel'))failures.push('Ride confirmation must show the geocoded pickup and destination labels.');
-if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('Homepage must link to DRIVE AI.');
-if(!existsSync(path.join(frontend,'js','auth.js'))||!readFileSync(path.join(frontend,'js','auth.js'),'utf8').includes('|assistant|'))failures.push('Login redirect must allow returning to the DRIVE AI page.');
+if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('The dedicated DRIVE AI navigation link must be removed from the homepage.');
+const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
+const aiWidgetCssPath=path.join(frontend,'css','drive-ai-widget.css');
+if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Need help?'))failures.push('The floating DRIVE AI robot launcher is missing.');
+if(!existsSync(aiWidgetCssPath)||!readFileSync(aiWidgetCssPath,'utf8').includes('.drive-ai-robot'))failures.push('The floating DRIVE AI robot styling is missing.');
+if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('js/drive-ai-widget.js'))failures.push('The homepage must load the floating DRIVE AI widget.');
 if(!existsSync(aiMigrationPath))failures.push('Missing DRIVE AI quota and shared-route matching migration.');
 else{
   const aiMigration=readFileSync(aiMigrationPath,'utf8').toLowerCase();
@@ -376,6 +386,14 @@ else{
   const aiSharedVehicleMigration=readFileSync(aiSharedVehicleMigrationPath,'utf8').toLowerCase();
   for(const token of ['p_vehicle_type text','v_request.requested_vehicle is distinct from p_vehicle_type','pickup and destination must each be within 3 km']){
     if(!aiSharedVehicleMigration.includes(token))failures.push('Shared-ride compatibility guard is missing '+token+'.');
+  }
+}
+const aiMultiRoleMigrationPath=path.join(root,'supabase','migrations','20261129060000_drive_ai_multirole_and_self_claim_guard.sql');
+if(!existsSync(aiMultiRoleMigrationPath))failures.push('Missing multi-role AI access and self-accept protection migration.');
+else{
+  const aiMultiRoleMigration=readFileSync(aiMultiRoleMigrationPath,'utf8');
+  for(const token of ['vehicle_owner','drive_nearby_ride_requests','q.passenger_id <> v_driver','drive_prevent_self_claim','old.passenger_id = (select auth.uid())']){
+    if(!aiMultiRoleMigration.includes(token))failures.push('Multi-role and self-accept migration is missing '+token+'.');
   }
 }
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
