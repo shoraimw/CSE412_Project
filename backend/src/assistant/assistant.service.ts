@@ -575,6 +575,18 @@ export class AssistantService {
 
         try {
           const rideTools = ['estimate_ride', 'find_shared_ride_matches', 'prepare_ride_confirmation', 'prepare_multi_stop_ride'];
+          if (currentLocationRequested && !currentPickup && rideTools.includes(name)) {
+            modelMessages.push({
+              role: 'tool',
+              tool_call_id: call.id,
+              name,
+              content: JSON.stringify({
+                ok: false,
+                error: 'Current GPS is not available or is too imprecise. Do not geocode or invent a pickup. Ask the customer to tap Use my location and retry.',
+              }),
+            });
+            continue;
+          }
           const toolArgs = currentPickup && rideTools.includes(name)
             ? { ...args, pickupAddress: currentPickup.label, pickupLat: currentPickup.lat, pickupLng: currentPickup.lng }
             : args;
