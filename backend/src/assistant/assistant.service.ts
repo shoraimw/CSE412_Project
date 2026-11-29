@@ -1,0 +1,494 @@
+import {
+  BadRequestException, HttpException, HttpStatus, Inject, Injectable, ServiceUnavailableException,
+} from '@nestjs/common';
+import { DatabaseService } from '../database/database.service';
+import { RidesService } from '../rides/rides.service';
+import { CreateRideDto } from '../rides/rides.dto';
+import { TouristService } from '../tourist/tourist.service';
+import { getDriveRuntimeConfig } from '../config/runtime-config';
+import { AssistantConfirmDto, AssistantMessageDto, AssistantSharedJoinDto } from './assistant.dto';
+
+type VehicleType = 'car' | 'bike' | 'cng';
+type ToolCall = {
+  id: string;
+  function?: { name?: string; arguments?: string };
+};
+type ModelMessage = {
+  role: 'system' | 'user' | 'assistant' | 'tool';
+  content: string | null;
+  tool_calls?: ToolCall[];
+  tool_call_id?: string;
+  name?: string;
+};
+
+const MODEL = '@cf/zai-org/glm-4.7-flash';
+const MAX_TOOL_ROUNDS = 3;
+const MAX_TOOL_CALLS = 4;
+
+const SYSTEM_PROMPT = `
+You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
+You can understand Bangla, Banglish (Bangla written with Latin letters), and English. Reply in the same language and style as the customer. Be warm, concise, and practical.
+
+IMPORTANT SAFETY AND ACTION RULES:
+- Never invent a fare, route distance, ETA, driver, nearby passenger, place, or availability. Use the provided DRIVE tools for live platform data.
+- Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
+- A ride is NOT booked when you prepare a confirmation. The customer must press the explicit Confirm button shown by the app. Never say that a ride is booked until the backend confirms it.
+- You cannot collect payments, change payment status, contact drivers, or bypass platform security.
+- Never claim that a driver has accepted a request unless the backend result says so.
+- Ride fares are authoritative only when returned by estimate_ride or prepare_ride_confirmation. The backend recalculates the fare when a booking is confirmed. Currency settlement is BDT; the interface may display a converted estimate.
+- The current route provider may not include live traffic. Be honest about any route estimate disclaimer.
+- For shared rides, call find_shared_ride_matches using the customer's pickup, destination, and vehicle. Only show matches returned by the tool. Treat them as potential matches, not confirmed joins. Never expose another passenger's identity, phone number, precise live location, or internal UUID/record IDs. Ask the customer whether they want to review a compatible ride or create a new shared request.
+- A shared-ride join is not complete until the customer presses Confirm and the backend verifies that both pickup and destination are within the allowed route distance and a seat is still available.
+- For Explore requests, ask about preferences if unclear. Offer categories as a short bullet list: Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. The current live Explore catalogue has History, Culture, Nature, Beach, Adventure and Wildlife entries; Food, Shopping and Religious entries may not be available yet. Use search_explore_places for real catalogue results, present matches as a clear bullet list with a short reason to visit, and clearly say when a category has no current listings. Do not invent places.
+- The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
+- Multi-stop itinerary booking and voice input are planned for later DRIVE AI phases. You may recommend places now, but do not claim to have created a multi-stop ride.
+- Women Safety preference must only be enabled when the customer asks for it or explicitly confirms it.
+- Do not ask for passwords, OTPs, card details, or private payment credentials.
+- Keep the conversation focused on getting around Bangladesh. Use Dhaka as the default city only when the customer has not specified a city for Explore.
+- If the customer asks to book a ride, collect pickup, destination, and vehicle type, then use prepare_ride_confirmation. If they ask to share a ride, search for matches first.
+- If the customer is only asking for an estimate, use estimate_ride and do not prepare a booking.
+`;
+
+const TOOL_DEFINITIONS: any[] = [
+  {
+    type: 'function',
+    function: {
+      name: 'estimate_ride',
+      description: 'Get the authoritative DRIVE server-side fare, distance and ETA estimate. Use only when pickup, destination and vehicle are known.',
+      parameters: {
+        type: 'object',
+        properties: {
+          pickupAddress: { type: 'string', description: 'Customer pickup address in Bangladesh.' },
+          destinationAddress: { type: 'string', description: 'Customer destination address in Bangladesh.' },
+          vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
+        },
+        required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'find_shared_ride_matches',
+      description: 'Find existing matched shared rides with an available seat and pickup/destination each within 3 km of the customer route.',
+      parameters: {
+        type: 'object',
+        properties: {
+          pickupAddress: { type: 'string' },
+          destinationAddress: { type: 'string' },
+          vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
+        },
+        required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'search_explore_places',
+      description: 'Search the active DRIVE Explore catalogue and return real places matching the customer interests.',
+      parameters: {
+        type: 'object',
+        properties: {
+          city: { type: 'string', description: 'City or destination, for example Dhaka.' },
+          interests: {
+            type: 'array',
+            items: { type: 'string' },
+            description: 'Interest tags such as historical, nature, food, shopping, photography, family, religious.',
+          },
+        },
+        required: ['city', 'interests'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'prepare_ride_confirmation',
+      description: 'Prepare a ride quote and a confirmation card. This does NOT create a ride request. The customer must explicitly confirm in the UI.',
+      parameters: {
+        type: 'object',
+        properties: {
+          pickupAddress: { type: 'string' },
+          destinationAddress: { type: 'string' },
+          vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
+          isShared: { type: 'boolean' },
+          womenSafetyPreference: { type: 'boolean' },
+          seatsRequested: { type: 'integer', minimum: 1, maximum: 8 },
+        },
+        required: ['pickupAddress', 'destinationAddress', 'vehicleType', 'isShared', 'womenSafetyPreference', 'seatsRequested'],
+        additionalProperties: false,
+      },
+    },
+  },
+
+];
+
+@Injectable()
+export class AssistantService {
+  constructor(
+    @Inject(DatabaseService) private readonly database: DatabaseService,
+    @Inject(RidesService) private readonly rides: RidesService,
+    @Inject(TouristService) private readonly tourist: TouristService,
+  ) {}
+
+  async chat(token: string, messages: AssistantMessageDto[]) {
+    const runtime = getDriveRuntimeConfig();
+    if (!runtime.ai) {
+      throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
+    }
+    if (!messages.length || messages[messages.length - 1].role !== 'user') {
+      throw new BadRequestException('Send a new customer message to continue the conversation.');
+    }
+    const totalLength = messages.reduce((sum, message) => sum + message.content.length, 0);
+    if (totalLength > 12000) {
+      throw new BadRequestException('Please shorten the conversation and try again.');
+    }
+
+    const { data: quota, error: quotaError } = await this.database.userClient(token).rpc('drive_consume_ai_request');
+    if (quotaError) throw new ServiceUnavailableException('DRIVE AI usage protection is temporarily unavailable.');
+    const quotaResult = Array.isArray(quota) ? quota[0] : quota;
+    if (!quotaResult?.allowed) {
+      if (quotaResult?.reason === 'daily_limit') {
+        throw new HttpException('You have reached your personal 24-hour DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      if (quotaResult?.reason === 'global_limit') {
+        throw new HttpException('DRIVE AI has reached its shared 24-hour usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+
+    const modelMessages: ModelMessage[] = [
+      { role: 'system', content: SYSTEM_PROMPT },
+      ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
+    ];
+    let toolCallsUsed = 0;
+    let suggestedMatches: any = null;
+
+    for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
+      let response: any;
+      try {
+        response = await runtime.ai.run(MODEL, {
+          messages: modelMessages,
+          tools: TOOL_DEFINITIONS,
+          tool_choice: 'auto',
+          parallel_tool_calls: false,
+          max_tokens: 700,
+          temperature: 0.2,
+        });
+      } catch (error) {
+        console.error('DRIVE AI inference failed:', error);
+        throw new ServiceUnavailableException('DRIVE AI is temporarily unavailable. Please try again.');
+      }
+
+      const assistantMessage = response?.choices?.[0]?.message;
+      if (!assistantMessage) {
+        throw new ServiceUnavailableException('DRIVE AI returned an empty response. Please try again.');
+      }
+      const calls: ToolCall[] = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
+      if (!calls.length) {
+        const content = typeof assistantMessage.content === 'string' ? assistantMessage.content.trim() : '';
+        return { message: content || 'I’m here to help with your DRIVE journey. Where would you like to go?', pendingAction: null, suggestedMatches };
+      }
+
+      modelMessages.push({
+        role: 'assistant',
+        content: typeof assistantMessage.content === 'string' ? assistantMessage.content : null,
+        tool_calls: calls,
+      });
+
+      for (const call of calls) {
+        toolCallsUsed += 1;
+        if (toolCallsUsed > MAX_TOOL_CALLS) {
+          return { message: 'I need one more detail to complete that. Please tell me your pickup, destination, or vehicle choice.', pendingAction: null };
+        }
+
+        const name = call.function?.name || '';
+        let args: any = {};
+        try {
+          args = JSON.parse(call.function?.arguments || '{}');
+        } catch {
+          modelMessages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            name,
+            content: JSON.stringify({ ok: false, error: 'The tool arguments were invalid. Ask the customer for the missing details.' }),
+          });
+          continue;
+        }
+
+        try {
+          const result = await this.executeTool(name, args, token);
+          modelMessages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            name,
+            content: JSON.stringify(result.data),
+          });
+
+          if (result.suggestedMatches) suggestedMatches = result.suggestedMatches;
+
+          if (result.pendingAction) {
+            const final = await runtime.ai.run(MODEL, {
+              messages: modelMessages,
+              tools: TOOL_DEFINITIONS,
+              tool_choice: 'none',
+              max_tokens: 450,
+              temperature: 0.2,
+            });
+            const finalText = final?.choices?.[0]?.message?.content;
+            return {
+              message: typeof finalText === 'string' && finalText.trim()
+                ? finalText.trim()
+                : 'Your ride details are ready. Please review the confirmation card before sending the request.',
+              pendingAction: result.pendingAction,
+              suggestedMatches,
+            };
+          }
+        } catch (error) {
+          const message = error instanceof Error ? error.message : 'This action could not be completed.';
+          modelMessages.push({
+            role: 'tool',
+            tool_call_id: call.id,
+            name,
+            content: JSON.stringify({ ok: false, error: message.slice(0, 240) }),
+          });
+        }
+      }
+    }
+
+    const finalResponse = await runtime.ai.run(MODEL, {
+      messages: modelMessages,
+      tools: TOOL_DEFINITIONS,
+      tool_choice: 'none',
+      max_tokens: 500,
+      temperature: 0.2,
+    });
+    const finalText = finalResponse?.choices?.[0]?.message?.content;
+    return {
+      message: typeof finalText === 'string' && finalText.trim()
+        ? finalText.trim()
+        : 'I found the available information. What would you like to do next?',
+      pendingAction: null,
+      suggestedMatches,
+    };
+  }
+
+  async prepareSharedJoin(token: string, dto: AssistantSharedJoinDto) {
+    const rideId = this.cleanText(dto.rideId, 64);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rideId)) {
+      throw new BadRequestException('Choose a shared ride from the available matches.');
+    }
+    const ride = this.toRideDto(dto);
+    const quote = await this.rides.estimate(token, ride);
+    const matches = await this.findSharedMatches(token, ride, quote);
+    const match = matches.find((candidate: any) => candidate.ride_id === rideId);
+    if (!match) throw new BadRequestException('That shared ride is no longer route-compatible or has no seats available.');
+    return {
+      message: 'এই shared ride-টি এখনো compatible এবং seat available আছে। নিচের তথ্য দেখে Confirm করুন।',
+      pendingAction: {
+        actionType: 'join_shared_ride',
+        sharedRide: {
+          rideId,
+          pickupAddress: ride.pickupAddress,
+          destinationAddress: ride.destinationAddress,
+          vehicleType: ride.vehicleType,
+        },
+        match,
+        quote: this.publicQuote(quote, ride.vehicleType),
+      },
+    };
+  }
+
+  async confirm(userId: string, token: string, dto: AssistantConfirmDto) {
+    if (dto.actionType === 'create_ride') {
+      if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
+      const ride = this.toRideDto(dto.ride);
+      const result = await this.rides.create(userId, token, ride);
+      return {
+        ok: true,
+        actionType: dto.actionType,
+        message: 'Your ride request has been created. A nearby eligible driver can now accept it.',
+        result,
+      };
+    }
+
+    if (!dto.sharedRide) throw new BadRequestException('The shared-ride confirmation details are missing.');
+    const sharedRide = dto.sharedRide;
+    const quote = await this.rides.estimate(token, {
+      pickupAddress: sharedRide.pickupAddress,
+      destinationAddress: sharedRide.destinationAddress,
+      vehicleType: sharedRide.vehicleType,
+      routePreference: 'balanced',
+    });
+    const { data, error } = await this.database.userClient(token).rpc('drive_join_shared_ride_with_route', {
+      p_ride_id: sharedRide.rideId,
+      p_pickup_lat: quote.pickup.lat,
+      p_pickup_lng: quote.pickup.lng,
+      p_destination_lat: quote.destination.lat,
+      p_destination_lng: quote.destination.lng,
+      p_vehicle_type: sharedRide.vehicleType,
+    });
+    if (error || !data) throw new BadRequestException(error?.message || 'This shared ride is no longer available.');
+    return {
+      ok: true,
+      actionType: dto.actionType,
+      message: 'You joined the shared ride. Your fare share has been recalculated by DRIVE.',
+      result: data,
+    };
+  }
+
+  private async executeTool(name: string, args: any, token: string): Promise<{ data: any; pendingAction?: any; suggestedMatches?: any }> {
+    if (name === 'estimate_ride') {
+      const ride = this.toRideDto(args);
+      const quote = await this.rides.estimate(token, ride);
+      return { data: { ok: true, quote: this.publicQuote(quote, ride.vehicleType) } };
+    }
+
+    if (name === 'find_shared_ride_matches') {
+      const ride = this.toRideDto(args);
+      const quote = await this.rides.estimate(token, ride);
+      const matches = await this.findSharedMatches(token, ride, quote);
+      return {
+        data: {
+          ok: true,
+          matchRule: 'Pickup and destination each within 3 km; same vehicle type; matched ride with an available seat.',
+          matches,
+        },
+        suggestedMatches: {
+          pickupAddress: ride.pickupAddress,
+          destinationAddress: ride.destinationAddress,
+          vehicleType: ride.vehicleType,
+          matches,
+        },
+      };
+    }
+
+    if (name === 'search_explore_places') {
+      const city = this.cleanText(args.city || 'Dhaka', 60);
+      const interests = Array.isArray(args.interests)
+        ? args.interests.slice(0, 8).map((value: unknown) => this.cleanText(value, 40)).filter(Boolean)
+        : [];
+      const expandedInterests = new Set<string>();
+      for (const interest of interests) {
+        const normalized = interest.toLowerCase();
+        if (/histor|heritage|museum|culture/.test(normalized)) {
+          ['history', 'culture', 'museum', 'architecture'].forEach(tag => expandedInterests.add(tag));
+        } else if (/nature|park|wildlife/.test(normalized)) {
+          ['nature', 'wildlife', 'forest', 'river', 'boat', 'walking'].forEach(tag => expandedInterests.add(tag));
+        } else if (/adventure/.test(normalized)) {
+          ['adventure', 'hiking', 'mountains', 'snorkelling'].forEach(tag => expandedInterests.add(tag));
+        } else if (/photo/.test(normalized)) {
+          expandedInterests.add('photography');
+        } else if (/family/.test(normalized)) {
+          expandedInterests.add('family');
+        } else if (/beach|island/.test(normalized)) {
+          ['beach', 'sunset', 'sunrise', 'island'].forEach(tag => expandedInterests.add(tag));
+        } else {
+          expandedInterests.add(normalized);
+        }
+      }
+      const places = await this.tourist.getRecommendations(city || 'Dhaka', Array.from(expandedInterests).join(','));
+      const relevantPlaces = expandedInterests.size
+        ? places.filter(place => Number(place.matchScore) > 0)
+        : places;
+      return {
+        data: {
+          ok: true,
+          city: city || 'Dhaka',
+          places: relevantPlaces.slice(0, 8).map(place => ({
+            id: place.id,
+            name: place.name,
+            category: place.category,
+            address: place.address,
+            description: place.description,
+            tags: place.tags,
+            estimatedVisitHours: place.estimatedVisitHours,
+            distanceFromCurrentLocationKm: place.distanceFromCurrentLocationKm,
+          })),
+        },
+      };
+    }
+
+    if (name === 'prepare_ride_confirmation') {
+      const ride = this.toRideDto(args);
+      const quote = await this.rides.estimate(token, ride);
+      return {
+        data: { ok: true, confirmationRequired: true, quote: this.publicQuote(quote, ride.vehicleType) },
+        pendingAction: {
+          actionType: 'create_ride',
+          ride,
+          quote: this.publicQuote(quote, ride.vehicleType),
+        },
+      };
+    }
+
+
+    throw new BadRequestException('That DRIVE AI action is not available.');
+  }
+
+  private async findSharedMatches(token: string, ride: CreateRideDto, quote: any) {
+    const { data, error } = await this.database.userClient(token).rpc('drive_find_shared_ride_matches', {
+      p_pickup_lat: quote.pickup.lat,
+      p_pickup_lng: quote.pickup.lng,
+      p_destination_lat: quote.destination.lat,
+      p_destination_lng: quote.destination.lng,
+      p_vehicle_type: ride.vehicleType,
+      p_max_pickup_distance_km: 3,
+      p_max_destination_distance_km: 3,
+    });
+    if (error) throw new ServiceUnavailableException('Shared-ride matching is temporarily unavailable.');
+    return data || [];
+  }
+
+  private toRideDto(input: any): CreateRideDto {
+    const pickupAddress = this.cleanText(input.pickupAddress, 160);
+    const destinationAddress = this.cleanText(input.destinationAddress, 160);
+    const vehicleType = input.vehicleType as VehicleType;
+    if (!pickupAddress || !destinationAddress) {
+      throw new BadRequestException('Please provide both pickup and destination locations.');
+    }
+    if (!['car', 'bike', 'cng'].includes(vehicleType)) {
+      throw new BadRequestException('Choose Car, Bike, or CNG.');
+    }
+    const seatsRequested = Number(input.seatsRequested ?? 1);
+    if (!Number.isInteger(seatsRequested) || seatsRequested < 1 || seatsRequested > 8) {
+      throw new BadRequestException('Requested seats must be between 1 and 8.');
+    }
+    return {
+      pickupAddress,
+      destinationAddress,
+      vehicleType,
+      isShared: input.isShared === true,
+      womenSafetyPreference: input.womenSafetyPreference === true,
+      seatsRequested,
+      routePreference: 'balanced',
+      notes: 'Prepared with DRIVE AI after customer review.',
+    };
+  }
+
+  private cleanText(value: unknown, maxLength: number): string {
+    if (typeof value !== 'string') return '';
+    return value.trim().replace(/\s+/g, ' ').slice(0, maxLength);
+  }
+
+  private publicQuote(quote: any, vehicleType: VehicleType) {
+    return {
+      vehicleType,
+      currency: 'BDT',
+      estimatedFare: Number(quote.estimatedFare),
+      estimatedDistanceKm: Number(quote.estimatedDistanceKm),
+      estimatedDurationMinutes: Number(quote.estimatedDurationMinutes),
+      pickup: quote.pickup,
+      destination: quote.destination,
+      routeSummary: {
+        provider: quote.routeSummary?.provider,
+        note: quote.routeSummary?.note,
+      },
+      disclaimer: quote.fareEstimate?.disclaimer,
+    };
+  }
+}

@@ -4,12 +4,13 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import { getCorsOptions } from './config/cors';
-import { setDriveRuntimeConfig } from './config/runtime-config';
+import { setDriveRuntimeConfig, type DriveAiBinding } from './config/runtime-config';
 
 declare global {
   interface Env {
     DRIVE_FARE_FINALIZATION_SECRET?: string;
     DRIVE_BKASH_NUMBER?: string;
+    AI?: DriveAiBinding;
   }
 }
 
@@ -45,6 +46,7 @@ async function createHandler(bindings: Env) {
     drivePaymentWebhookSecret: bindings.DRIVE_PAYMENT_WEBHOOK_SECRET || '',
     driveFareFinalizationSecret: bindings.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: bindings.DRIVE_BKASH_NUMBER || '',
+    ai: bindings.AI,
     nodeEnv: 'production',
   });
 
