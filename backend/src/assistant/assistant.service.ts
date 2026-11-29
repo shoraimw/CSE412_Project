@@ -431,7 +431,7 @@ export class AssistantService {
     }
 
     const normalizedReplyLanguage = String(replyLanguage || 'auto').toLowerCase().split('-')[0];
-    const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage];
+    const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage] || (normalizedReplyLanguage !== 'auto' ? 'the language identified as ' + normalizedReplyLanguage : '');
     const voiceLanguageContext = languageName
       ? 'VOICE LANGUAGE: The customer spoke ' + languageName + ' (' + normalizedReplyLanguage + '). Reply in that same language using its normal writing system. Do not switch to English or Hindi unless the customer asks. For Bengali, reply in natural Bangla using Bengali script; for Arabic, reply in Arabic script. Keep place names and numbers faithful.'
       : '';
