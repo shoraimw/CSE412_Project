@@ -324,4 +324,5 @@
     input.value = '';
     input.focus();
   });
-\n})();
+
+})();
