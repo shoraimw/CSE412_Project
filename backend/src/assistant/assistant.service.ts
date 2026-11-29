@@ -6,7 +6,7 @@ import { RidesService } from '../rides/rides.service';
 import { CreateRideDto } from '../rides/rides.dto';
 import { TouristService } from '../tourist/tourist.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
-import { AssistantConfirmDto, AssistantMessageDto, AssistantSharedJoinDto } from './assistant.dto';
+import { AssistantConfirmDto, AssistantMessageDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
 
 type VehicleType = 'car' | 'bike' | 'cng';
 type ToolCall = {
@@ -27,7 +27,7 @@ const MAX_TOOL_CALLS = 4;
 
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
-You can understand Bangla, Banglish (Bangla written with Latin letters), and English. Reply in the same language and style as the customer. Be warm, concise, and practical.
+You can understand and reply in Bangla, Banglish (Bangla written with Latin letters), English, Hindi, Urdu, Arabic, Chinese, Japanese, Korean, French, Spanish, German, Russian, Thai, Malay, Indonesian, Nepali, Portuguese and other supported languages. Automatically detect the customer's language and reply naturally in that same language unless they ask for a translation. Be warm, concise, and practical.
 
 IMPORTANT SAFETY AND ACTION RULES:
 - Never invent a fare, route distance, ETA, driver, nearby passenger, place, or availability. Use the provided DRIVE tools for live platform data.
@@ -139,6 +139,47 @@ export class AssistantService {
     @Inject(RidesService) private readonly rides: RidesService,
     @Inject(TouristService) private readonly tourist: TouristService,
   ) {}
+
+  async voiceChat(userId: string, token: string, dto: AssistantVoiceDto) {
+    const runtime = getDriveRuntimeConfig();
+    if (!runtime.ai) {
+      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API Worker yet.');
+    }
+    const audio = String(dto.audioBase64 || '').trim();
+    if (audio.length < 100 || audio.length > 1500000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+      throw new BadRequestException('Please record a shorter voice message and try again.');
+    }
+
+    let transcription: any;
+    try {
+      transcription = await runtime.ai.run('@cf/openai/whisper-large-v3-turbo', {
+        audio,
+        task: 'transcribe',
+        ...(dto.language && dto.language !== 'auto' ? { language: dto.language } : {}),
+        vad_filter: true,
+        initial_prompt: 'DRIVE ride-hailing assistant in Bangladesh. Common places include Dhaka, Farmgate, Dhanmondi, Gulshan, Banani, Mirpur, Uttara, Bashundhara, Motijheel and Kamalapur. Transcribe faithfully in the speaker’s original language.',
+      });
+    } catch (error) {
+      console.error('DRIVE AI voice transcription failed:', error);
+      throw new ServiceUnavailableException('Your voice message could not be transcribed. Please try again or type your message.');
+    }
+
+    const transcript = String(transcription?.text || transcription?.transcription_info?.text || '').trim().slice(0, 3000);
+    if (!transcript) {
+      throw new BadRequestException('I could not hear clear speech. Please try again or type your message.');
+    }
+
+    const messages: AssistantMessageDto[] = [
+      ...((dto.messages || []).slice(-11)),
+      { role: 'user', content: transcript },
+    ];
+    const result = await this.chat(userId, token, messages);
+    return {
+      ...result,
+      transcript,
+      detectedLanguage: String(transcription?.language || transcription?.transcription_info?.language || dto.language || 'auto'),
+    };
+  }
 
   async chat(userId: string, token: string, messages: AssistantMessageDto[]) {
     const runtime = getDriveRuntimeConfig();
