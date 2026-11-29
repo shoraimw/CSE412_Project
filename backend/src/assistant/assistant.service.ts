@@ -447,7 +447,7 @@ export class AssistantService {
             );
             currentPickup = { lat: resolved.lat, lng: resolved.lng, label: resolved.label };
           } catch (error) {
-            console.warn('DRIVE AI browser GPS could not be reverse-geocoded; using the verified map pin:', error);
+            console.warn('DRIVE AI browser GPS could not be reverse-geocoded; using the browser-provided map pin:', error);
             currentPickup = {
               lat: Number(currentLocation.lat),
               lng: Number(currentLocation.lng),
@@ -455,11 +455,11 @@ export class AssistantService {
             };
           }
           locationContext = [
-            'VERIFIED BROWSER GPS: The customer explicitly asked DRIVE to detect/use their current location, and the browser supplied a live GPS pin.',
+            'BROWSER GPS PIN: The customer explicitly asked DRIVE to detect/use their current location, and the browser supplied a live GPS pin.',
             'Reverse-geocoded pickup label: ' + currentPickup.label,
             'GPS coordinates (for backend ride tools only): ' + currentPickup.lat + ', ' + currentPickup.lng,
             'GPS accuracy: ' + (Number.isFinite(Number(currentLocation.accuracy)) ? Math.round(Number(currentLocation.accuracy)) + ' metres' : 'not reported'),
-            'Use this verified GPS pin as the customer pickup for this request and follow-up turns unless the customer later supplies a different explicit pickup address.',
+            'Use this browser-provided GPS pin as the customer pickup for this request and follow-up turns unless the customer later supplies a different explicit pickup address.',
             'Do not ask for a home address or landmark. Do not show the raw coordinates to the customer. Include the exact pickupLat and pickupLng in ride tools.',
           ].join('\n');
         }
