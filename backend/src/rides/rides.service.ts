@@ -18,18 +18,78 @@ export class RidesService{
     .map((value:any)=>String(value||'').trim()).filter(Boolean);
   return values.filter((value:string,index:number)=>values.indexOf(value)===index).slice(0,6).join(', ')||'Selected location';
  }
+ private normalizeLocationQuery(value:string):string{
+  let text=String(value||'').normalize('NFKC').trim();
+  const aliases:Array<[RegExp,string]>=[
+   [/রিয়াজবাগ|রিয়াজবাগ/gu,'Riazbagh'],
+   [/তালতলা/gu,'Taltola'],
+   [/খিলগাঁও/gu,'Khilgaon'],
+   [/ঢাকা/gu,'Dhaka'],
+   [/ধানমন্ডি/gu,'Dhanmondi'],
+   [/গুলশান/gu,'Gulshan'],
+   [/বনানী/gu,'Banani'],
+   [/মিরপুর/gu,'Mirpur'],
+   [/উত্তরা/gu,'Uttara'],
+   [/বসুন্ধরা/gu,'Bashundhara'],
+   [/মতিঝিল/gu,'Motijheel'],
+   [/মহাখালী/gu,'Mohakhali'],
+   [/বাড্ডা/gu,'Badda'],
+   [/রামপুরা/gu,'Rampura'],
+   [/যাত্রাবাড়ী|যাত্রাবাড়ী/gu,'Jatrabari'],
+   [/মালিবাগ/gu,'Malibagh'],
+   [/মোহাম্মদপুর/gu,'Mohammadpur'],
+   [/तेलतला|तालतला/gu,'Taltola'],
+   [/खिलगांव|खिलगाँव/gu,'Khilgaon'],
+   [/रियाजबाग|रियाज़बाग/gu,'Riazbagh'],
+   [/ढाका/gu,'Dhaka'],
+   [/धानमंडी/gu,'Dhanmondi'],
+   [/गुलशन/gu,'Gulshan'],
+   [/बनानी/gu,'Banani'],
+   [/मीरपुर/gu,'Mirpur'],
+   [/उत्तरा/gu,'Uttara'],
+   [/बशुंधरा/gu,'Bashundhara'],
+   [/मोतिझील/gu,'Motijheel'],
+   [/मोहाखाली/gu,'Mohakhali'],
+   [/बड्डा/gu,'Badda'],
+   [/रामपुरा/gu,'Rampura'],
+   [/जात्राबाड़ी|जात्राबारी/gu,'Jatrabari'],
+   [/मालिबाग/gu,'Malibagh'],
+   [/मोहम्मदपुर/gu,'Mohammadpur'],
+   [/\bRiyaz\s*Bagh\b/gi,'Riazbagh'],
+   [/\bRiaz\s*Bagh\b/gi,'Riazbagh'],
+  ];
+  for(const [pattern,replacement] of aliases)text=text.replace(pattern,replacement);
+  return text.replace(/[،؛।]/g,',').replace(/\s*,\s*/g,', ').replace(/\s+/g,' ').trim();
+ }
  async searchLocations(query:string,searchQuery?:string){
   const raw=String(query||'').trim().replace(/\s+/g,' ').slice(0,180);
   if(raw.length<3)throw new BadRequestException('Please provide a place name, area, or nearby landmark.');
-  const areaOnly=raw
-    .replace(/\b(?:my|home|house|address|pickup|location|is|at|from|i live|near|please|dhaka city|amar|amr|basha|bari|thikana|hocche|ami|thaki)\b/gi,' ')
-    .replace(/(?:আমার|বাসা|বাড়ি|বাড়ি|হচ্ছে|ঠিকানা|পিকআপ|লোকেশন|আমি থাকি|আচ্ছা|মানে|হলো|হচ্ছে)/g,' ')
-    .replace(/[0-9০-৯]+(?:[/-][0-9০-৯]+)*/g,' ')
-    .replace(/[,:;]+/g,' ')
-    .replace(/\s+/g,' ').trim();
-  const queries=Array.from(new Set([String(searchQuery||'').trim(),raw,areaOnly].filter(value=>value.length>=3))).slice(0,3);
+  const normalizedRaw=this.normalizeLocationQuery(raw);
+  const normalizedSearch=this.normalizeLocationQuery(searchQuery||'');
+  const stripFiller=(value:string)=>value
+   .replace(/\b(?:my|home|house|address|pickup|location|is|at|from|i live|near|please|dhaka city|amar|amr|basha|bari|thikana|hocche|ami|thaki|accha|acha|mane|ashole)\b/gi,' ')
+   .replace(/(?:আমার|বাসা|বাড়ি|বাড়ি|হচ্ছে|ঠিকানা|পিকআপ|লোকেশন|আমি থাকি|আচ্ছা|মানে|হলো|আসলে|আছে)/g,' ')
+   .replace(/(?:आच्छा|अच्छा|आमार|अमार|बाशा|बारी|बाड़ी|होच्छे|ठिकाना|पिकअप|लोकेशन|आमी|थाकी|है)/gi,' ')
+   .replace(/[0-9০-৯]+(?:[/-][0-9০-৯]+)*/g,' ')
+   .replace(/[,:;]+/g,' ')
+   .replace(/\s+/g,' ').trim();
+  const areaOnly=stripFiller(normalizedSearch||normalizedRaw);
+  const queries:string[]=[];
+  const addQuery=(value:string)=>{const clean=String(value||'').trim();if(clean.length>=3&&!queries.some(item=>item.toLowerCase()===clean.toLowerCase()))queries.push(clean);};
+  addQuery(normalizedSearch);
+  addQuery(normalizedRaw);
+  addQuery(areaOnly);
+  const hasKhilgaon=/\bkhilgaon\b/i.test(areaOnly);
+  const hasTaltola=/\btaltola\b/i.test(areaOnly);
+  const hasRiazbagh=/\bria[z]?bagh\b/i.test(areaOnly);
+  if(hasTaltola&&hasKhilgaon)addQuery('Taltola, Khilgaon, Dhaka');
+  if(hasKhilgaon)addQuery('Khilgaon, Dhaka');
+  if(hasTaltola)addQuery('Taltola, Dhaka');
+  if(hasRiazbagh&&hasKhilgaon)addQuery('Riazbagh, Khilgaon, Dhaka');
+  if(hasRiazbagh)addQuery('Riazbagh, Dhaka');
+  if(/\bdhaka\b/i.test(areaOnly))addQuery(areaOnly+', Dhaka');
   const results:any[]=[];
-  for(const candidateQuery of queries){
+  for(const candidateQuery of queries.slice(0,7)){
     try{
       const params=new URLSearchParams({
         q:candidateQuery+', Bangladesh',
@@ -47,30 +107,25 @@ export class RidesService{
         if(country&&!country.includes('bangladesh'))continue;
         const lng=Number(coordinates[0]),lat=Number(coordinates[1]);
         if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<20||lat>27||lng<88||lng>93)continue;
+        if(/\bdhaka\b/i.test(areaOnly)&&haversine({lat,lng},{lat:23.8103,lng:90.4125})>45)continue;
         const label=this.photonLabel(properties);
         const key=lat.toFixed(5)+':'+lng.toFixed(5);
         if(results.some((item:any)=>item.key===key))continue;
         const hasHouseNumber=Boolean(properties.housenumber);
         const type=String(properties.type||properties.osm_value||'').toLowerCase();
-        const isBuilding=hasHouseNumber||type==='house'||type==='building'||String(properties.osm_key||'').toLowerCase()==='building';
-        results.push({
-          key,lat,lng,label,
-          precision:isBuilding?'building':'area',
-          source:'photon',
-        });
+        results.push({key,lat,lng,label,precision:hasHouseNumber||type==='house'?'building':'area',source:'photon'});
       }
-      if(results.length>=5)break;
+      if(results.length>=6)break;
     }catch(error){
       console.warn('DRIVE location search provider failed:',error);
     }
   }
   if(!results.length){
     try{
-      const params=new URLSearchParams({
-        format:'jsonv2',limit:'5',countrycodes:'bd',q:(areaOnly||raw)+', Bangladesh',
-      });
+      const fallbackQuery=(hasTaltola&&hasKhilgaon?'Taltola, Khilgaon, Dhaka':hasKhilgaon?'Khilgaon, Dhaka':hasRiazbagh?'Riazbagh, Dhaka':areaOnly||normalizedRaw);
+      const params=new URLSearchParams({format:'jsonv2',limit:'5',countrycodes:'bd',q:fallbackQuery+', Bangladesh'});
       const response=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{
-        headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},
+        headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0','Accept-Language':'en'},
         signal:AbortSignal.timeout(8000),
       });
       if(response.ok){
@@ -78,11 +133,8 @@ export class RidesService{
         for(const row of rows){
           const lat=Number(row.lat),lng=Number(row.lon);
           if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
-          results.push({
-            lat,lng,label:String(row.display_name||areaOnly||raw).slice(0,180),
-            precision:['house','building'].includes(String(row.type||''))?'building':'area',
-            source:'nominatim',
-          });
+          if(/\bdhaka\b/i.test(areaOnly)&&haversine({lat,lng},{lat:23.8103,lng:90.4125})>45)continue;
+          results.push({lat,lng,label:String(row.display_name||areaOnly||raw).slice(0,180),precision:['house','building'].includes(String(row.type||''))?'building':'area',source:'nominatim'});
         }
       }
     }catch(error){
