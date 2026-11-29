@@ -518,7 +518,9 @@
       const amount=ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0
         ?driveMoney(ride.cancellationFee)+' cancellation fee'
         :finalFare!==null&&finalFare!==undefined?driveMoney(finalFare)+' final':driveMoney(ride.estimatedFare)+' estimated';
-      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+amount,ride.status,ridePaymentAction(ride));
+      const stopSummary=Array.isArray(ride.routeStops)&&ride.routeStops.length
+        ?' · Stops: '+ride.routeStops.map(stop=>stop.name||'Stop').join(' → '):'';
+      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+amount+stopSummary,ride.status,ridePaymentAction(ride));
     }).join(''):'<div class="empty-state">Completed and cancelled trips will appear here.</div>';
 
     const reviewedRideIds=new Set(myReviews.map(review=>review.ride_id));
