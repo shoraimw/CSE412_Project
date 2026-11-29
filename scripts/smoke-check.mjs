@@ -397,7 +397,7 @@ else{
     if(!aiSharedVehicleMigration.includes(token))failures.push('Shared-ride compatibility guard is missing '+token+'.');
   }
 }
-const aiMultiRoleMigrationPath=path.join(root,'supabase','migrations','20261129060000_drive_ai_multirole_and_self_claim_guard.sql');
+const aiMultiRoleMigrationPath=path.join(root,'supabase','migrations','20261129050240_drive_ai_multirole_and_self_claim_guard.sql');
 if(!existsSync(aiMultiRoleMigrationPath))failures.push('Missing multi-role AI access and self-accept protection migration.');
 else{
   const aiMultiRoleMigration=readFileSync(aiMultiRoleMigrationPath,'utf8');
