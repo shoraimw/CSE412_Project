@@ -32,6 +32,9 @@ You can understand Bangla, Banglish (Bangla written with Latin letters), and Eng
 IMPORTANT SAFETY AND ACTION RULES:
 - Never invent a fare, route distance, ETA, driver, nearby passenger, place, or availability. Use the provided DRIVE tools for live platform data.
 - Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
+- If the customer does not ask to share, default to a private ride. Do not ask whether they want sharing unless their wording suggests it.
+- Leave Women Safety preference off unless the customer explicitly asks for it or their saved DRIVE safety preference enables it. Do not ask an extra safety question during every booking.
+- Default to one seat unless the customer specifies otherwise.
 - A ride is NOT booked when you prepare a confirmation. The customer must press the explicit Confirm button shown by the app. Never say that a ride is booked until the backend confirms it.
 - You cannot collect payments, change payment status, contact drivers, or bypass platform security.
 - Never claim that a driver has accepted a request unless the backend result says so.
@@ -119,7 +122,7 @@ const TOOL_DEFINITIONS: any[] = [
           womenSafetyPreference: { type: 'boolean' },
           seatsRequested: { type: 'integer', minimum: 1, maximum: 8 },
         },
-        required: ['pickupAddress', 'destinationAddress', 'vehicleType', 'isShared', 'womenSafetyPreference', 'seatsRequested'],
+        required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
         additionalProperties: false,
       },
     },
