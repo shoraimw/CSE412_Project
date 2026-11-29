@@ -333,7 +333,7 @@ const ridesLocationServicePath=path.join(root,'backend','src','rides','rides.ser
 if(!existsSync(ridesLocationServicePath))failures.push('Missing shared location search and geocoding service.');
 else{
   const ridesLocationService=readFileSync(ridesLocationServicePath,'utf8');
-  for(const token of ['async searchLocations(','photon.komoot.io/api/','nominatim.openstreetmap.org/search?',"precision:isBuilding?'building':'area'"]){
+  for(const token of ['async searchLocations(','normalizeLocationQuery(','Taltola, Khilgaon, Dhaka','photon.komoot.io/api/','nominatim.openstreetmap.org/search?',"precision:hasHouseNumber||type==='house'?'building':'area'"]){
     if(!ridesLocationService.includes(token))failures.push('DRIVE AI location geocoder is missing '+token+'.');
   }
 }
@@ -352,19 +352,25 @@ if(existsSync(assistantServicePath)){
   for(const token of [
     "drive_consume_ai_voice_request",
     "await this.consumeQuota(token, true)",
-    "this.chat(userId, token, messages, true)",
+    "this.chat(userId, token, messages, true, detectedLanguage)",
     "audioDuration > 180.5",
     "devanagariBanglaMarkers",
     "romanBanglaMarkers",
-    "autoLanguage === 'hi'",
-    "autoLanguage === 'en'",
+    "likelyBanglaDespiteDevanagari",
+    "likelyBanglish",
+    "retryLanguage",
+    "VOICE_LANGUAGE_NAMES",
+    "VOICE LANGUAGE: The customer spoke ",
     "language: 'bn'",
     "chat_template_kwargs: { enable_thinking: false, clear_thinking: true }",
     "name: 'search_locations'",
     "await this.rides.searchLocations(locationSourceMessage)",
     "if (name === 'search_locations')",
     "confirmedPreviousLocation",
+    "selectedLocationNumber",
     "private isLocationStatement",
+    "रियाजबाग|रियाज़बाग|तालतला|खिलगांव",
+    "Show up to three numbered candidate labels",
     "pickupLat: lat",
     "destinationLat: lat"
   ]){
