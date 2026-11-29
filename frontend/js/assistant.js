@@ -760,6 +760,10 @@
   voiceStopButton?.addEventListener('click', stopVoiceMode);
   useLocationButton?.addEventListener('click', async () => {
     if (sending || pendingAction || locationPreflightPending) return;
+    if (!hasActiveSession()) {
+      showSignInPrompt();
+      return;
+    }
     useLocationButton.disabled = true;
     status.className = 'assistant-input-note';
     status.textContent = 'Finding your current GPS location…';
