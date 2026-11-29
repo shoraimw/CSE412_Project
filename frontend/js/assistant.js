@@ -265,6 +265,9 @@
         confirmationReply = result.message || (actionType === 'create_multi_stop_ride'
           ? 'Your multi-stop Explore ride request has been created.'
           : 'Your ride request has been created. A nearby eligible driver can now accept it.');
+        if (actionType === 'create_multi_stop_ride' && result.savedPlanId) {
+          confirmationReply += ' Your optimized itinerary is also saved in Explore My Plans.';
+        }
         appendMessage('assistant', confirmationReply);
         status.textContent = actionType === 'create_multi_stop_ride'
           ? 'Multi-stop ride request created successfully.'
