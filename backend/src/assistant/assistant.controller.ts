@@ -18,7 +18,8 @@ export class AssistantController {
   constructor(@Inject(AssistantService) private readonly assistant: AssistantService) {}
 
   private assertCustomerCapable(request: AssistantRequest) {
-    if (!['passenger', 'driver', 'vehicle_owner'].includes(request.user.role)) {
+    const customerRoles: string[] = ['passenger', 'driver', 'vehicle_owner'];
+    if (!customerRoles.includes(request.user.role)) {
       throw new ForbiddenException('DRIVE AI is available to customer, driver and vehicle-owner accounts.');
     }
   }
