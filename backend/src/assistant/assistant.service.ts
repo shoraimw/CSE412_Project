@@ -22,8 +22,8 @@ type ModelMessage = {
 };
 
 const MODEL = '@cf/zai-org/glm-4.7-flash';
-const MAX_TOOL_ROUNDS = 4;
-const MAX_TOOL_CALLS = 5;
+const MAX_TOOL_ROUNDS = 3;
+const MAX_TOOL_CALLS = 4;
 
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
@@ -153,7 +153,10 @@ export class AssistantService {
     const quotaResult = Array.isArray(quota) ? quota[0] : quota;
     if (!quotaResult?.allowed) {
       if (quotaResult?.reason === 'daily_limit') {
-        throw new HttpException('You have reached today’s DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
+        throw new HttpException('You have reached today’s personal DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
+      }
+      if (quotaResult?.reason === 'global_limit') {
+        throw new HttpException('DRIVE AI has reached today’s shared usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
       }
       throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -173,7 +176,7 @@ export class AssistantService {
           tools: TOOL_DEFINITIONS,
           tool_choice: 'auto',
           parallel_tool_calls: false,
-          max_tokens: 900,
+          max_tokens: 700,
           temperature: 0.2,
         });
       } catch (error) {
