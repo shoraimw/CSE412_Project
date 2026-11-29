@@ -44,6 +44,8 @@ else{
     if(config.main!=='backend/src/worker.ts')failures.push('wrangler.jsonc must point to backend/src/worker.ts.');
     if(config.assets?.directory!=='./frontend')failures.push('Cloudflare Worker assets directory must be ./frontend.');
     if(!config.assets?.run_worker_first?.includes('/api/*'))failures.push('Worker must handle /api/* before static asset fallback.');
+    if(config.ai?.binding!=='AI')failures.push('Cloudflare Worker must bind Workers AI as AI.');
+
   }catch(error){failures.push('wrangler.jsonc is not valid JSON: '+error.message);}
 }
 if(existsSync(path.join(root,'vercel.json')))failures.push('Legacy Vercel deployment config must be removed.');
@@ -316,6 +318,54 @@ for(const file of scripts){
   const result=spawnSync(process.execPath,['--check',file],{encoding:'utf8'});
   if(result.status!==0)failures.push('JavaScript syntax check failed for '+path.relative(root,file)+': '+(result.stderr||result.stdout||'unknown parser error').trim());
 }
+// DRIVE AI Phase 1: authenticated tool-using travel assistant with explicit confirmation.
+const assistantPagePath=path.join(frontend,'assistant.html');
+const assistantScriptPath=path.join(frontend,'js','assistant.js');
+const assistantServicePath=path.join(root,'backend','src','assistant','assistant.service.ts');
+const assistantControllerPath=path.join(root,'backend','src','assistant','assistant.controller.ts');
+const assistantModulePath=path.join(root,'backend','src','assistant','assistant.module.ts');
+const aiMigrationPath=path.join(root,'supabase','migrations','20261129170000_drive_ai_assistant_phase1.sql');
+const aiSecurityMigrationPath=path.join(root,'supabase','migrations','20261129171500_drive_ai_private_rpc_wrappers.sql');
+const runtimeConfigPath=path.join(root,'backend','src','config','runtime-config.ts');
+const workerPath=path.join(root,'backend','src','worker.ts');
+if(!existsSync(assistantPagePath))failures.push('Missing DRIVE AI customer page.');
+if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.');
+if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
+if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
+if(!existsSync(assistantModulePath)||!readFileSync(assistantModulePath,'utf8').includes('RidesModule, TouristModule'))failures.push('DRIVE AI must reuse the existing ride and Explore modules.');
+if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?:DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
+if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
+if(existsSync(assistantServicePath)){
+  const aiService=readFileSync(assistantServicePath,'utf8');
+  for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepare_shared_ride_join","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, ride)"]){
+    if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
+  }
+  if(aiService.includes("name: 'create_ride'"))failures.push('The model must not have a direct ride-creation tool; booking requires a customer confirmation click.');
+}
+if(existsSync(assistantScriptPath)){
+  const assistantScript=readFileSync(assistantScriptPath,'utf8');
+  for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","Confirm ride request","Confirm shared ride"]){
+    if(!assistantScript.includes(token))failures.push('DRIVE AI UI is missing '+token+'.');
+  }
+}
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantForm"'))failures.push('DRIVE AI page must expose the text chat composer.');
+if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('Homepage must link to DRIVE AI.');
+if(!existsSync(path.join(frontend,'js','auth.js'))||!readFileSync(path.join(frontend,'js','auth.js'),'utf8').includes('|assistant|'))failures.push('Login redirect must allow returning to the DRIVE AI page.');
+if(!existsSync(aiMigrationPath))failures.push('Missing DRIVE AI quota and shared-route matching migration.');
+else{
+  const aiMigration=readFileSync(aiMigrationPath,'utf8').toLowerCase();
+  for(const token of ['drive_ai_usage','drive_consume_ai_request','drive_find_shared_ride_matches','drive_join_shared_ride_with_route','pickup_lat','destination_lat']){
+    if(!aiMigration.includes(token))failures.push('DRIVE AI migration is missing '+token+'.');
+  }
+}
+if(!existsSync(aiSecurityMigrationPath))failures.push('Missing private-schema DRIVE AI RPC wrapper migration.');
+else{
+  const aiSecurity=readFileSync(aiSecurityMigrationPath,'utf8').toLowerCase();
+  for(const token of ['private.drive_ai_usage','private.drive_consume_ai_request','private.drive_find_shared_ride_matches','security definer','create or replace function public.drive_consume_ai_request()']){
+    if(!aiSecurity.includes(token))failures.push('DRIVE AI security migration is missing '+token+'.');
+  }
+}
+
 if(failures.length){
   for(const failure of failures)console.error('FAIL:',failure);
   process.exit(1);
