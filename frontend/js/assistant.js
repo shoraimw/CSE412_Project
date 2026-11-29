@@ -217,6 +217,7 @@
       clearAction();
       appendMessage('assistant', 'ঠিক আছে — কোনো Ride Request পাঠানো হয়নি। অন্য কিছু করতে চাইলে বলুন।');
       status.textContent = 'No booking was sent.';
+      if (voiceModeEnabled) window.setTimeout(startListening, 350);
     });
     const confirm = element('button', 'button button-dark',
       action.actionType === 'join_shared_ride' ? 'Confirm shared ride'
@@ -244,35 +245,44 @@
         body: JSON.stringify(confirmationPayload)
       });
       if (result.quoteChanged && result.pendingAction) {
-        appendMessage('assistant', result.message || 'The fare or route has changed. Please review the updated details.');
+        const updatedMessage = result.message || 'The fare or route has changed. Please review the updated details.';
+        appendMessage('assistant', updatedMessage);
         renderAction(result.pendingAction);
         status.textContent = 'The updated fare and route need your confirmation before the request is sent.';
+        if (voiceModeEnabled) await speakReply(updatedMessage);
         return;
       }
       const actionType = pendingAction.actionType;
       clearAction();
       clearMatches();
+      let confirmationReply = '';
       if (actionType === 'create_ride' || actionType === 'create_multi_stop_ride') {
         const ride = result.result || {};
         if (ride.womenSafety?.shareToken) {
           const shareUrl = new URL('shared-trip.html?token=' + encodeURIComponent(ride.womenSafety.shareToken), location.href).toString();
           try { sessionStorage.setItem('drive_pending_share_url', shareUrl); } catch {}
         }
-        appendMessage('assistant', result.message || (actionType === 'create_multi_stop_ride'
+        confirmationReply = result.message || (actionType === 'create_multi_stop_ride'
           ? 'Your multi-stop Explore ride request has been created.'
-          : 'Your ride request has been created. A nearby eligible driver can now accept it.'));
+          : 'Your ride request has been created. A nearby eligible driver can now accept it.');
+        appendMessage('assistant', confirmationReply);
         status.textContent = actionType === 'create_multi_stop_ride'
           ? 'Multi-stop ride request created successfully.'
           : 'Ride request created successfully.';
       } else {
-        appendMessage('assistant', (result.message || 'You joined the shared ride.') +
-          (result.result?.passengerFare !== undefined ? ' Your current fare share is ' + driveMoney(result.result.passengerFare) + '.' : ''));
+        confirmationReply = (result.message || 'You joined the shared ride.') +
+          (result.result?.passengerFare !== undefined ? ' Your current fare share is ' + driveMoney(result.result.passengerFare) + '.' : '');
+        appendMessage('assistant', confirmationReply);
         status.textContent = 'Shared ride joined successfully.';
       }
       const link = element('a', 'assistant-dashboard-link', 'Open My Trips →');
       link.href = 'dashboard.html';
       messageList.appendChild(link);
       messageList.scrollTop = messageList.scrollHeight;
+      if (voiceModeEnabled) {
+        await speakReply(confirmationReply);
+        window.setTimeout(startListening, 450);
+      }
     } catch (error) {
       status.textContent = error.message || 'The action could not be confirmed.';
       status.className = 'assistant-input-note error';
@@ -369,7 +379,8 @@
     return new Promise(resolve => {
       utterance.onend = () => { speaking = false; resolve(); };
       utterance.onerror = () => { speaking = false; resolve(); };
-      window.speechSynthesis.speak(utterance);
+      try { window.speechSynthesis.speak(utterance); }
+      catch { speaking = false; resolve(); }
     });
   }
 
@@ -489,6 +500,7 @@
     input.disabled = false;
     input.value = '';
     input.focus();
+    if (voiceModeEnabled) window.setTimeout(startListening, 350);
   });
 
 })();
