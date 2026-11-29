@@ -382,7 +382,7 @@ if(existsSync(assistantServicePath)){
     if(!aiService.includes(token))failures.push('DRIVE AI multi-stop Explore is missing '+token+'.');
   }
 }
-if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('rows[0].display_name'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
+if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('label:best.label||address.trim()'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('trustedEstimateValid'))failures.push('AI-confirmed fare quotes must be preserved when the ride request is created.');
 if(existsSync(assistantScriptPath)){
   const assistantScript=readFileSync(assistantScriptPath,'utf8');
