@@ -125,16 +125,19 @@ export class RoutesService {
         || trip.legs.length !== points.length - 1) {
         throw new Error('OSRM did not return a complete multi-stop road route');
       }
-      const orderedInputIndices = data.waypoints
-        .map((waypoint: any, inputIndex: number) => ({
-          inputIndex,
-          routeIndex: Number(waypoint.waypoint_index),
-        }))
+      const waypointOrder = data.waypoints.map((waypoint: any, inputIndex: number) => ({
+        inputIndex,
+        routeIndex: Number(waypoint.waypoint_index),
+      }));
+      const routeIndices = waypointOrder.map((item: any) => item.routeIndex);
+      const orderedInputIndices = waypointOrder
         .sort((a: any, b: any) => a.routeIndex - b.routeIndex)
         .map((item: any) => item.inputIndex);
       if (orderedInputIndices.length !== points.length
         || orderedInputIndices[0] !== 0
-        || new Set(orderedInputIndices).size !== points.length) {
+        || new Set(orderedInputIndices).size !== points.length
+        || routeIndices.some((index: number) => !Number.isInteger(index) || index < 0 || index >= points.length)
+        || new Set(routeIndices).size !== points.length) {
         throw new Error('OSRM returned an invalid stop order');
       }
       const distanceKm = Number((Number(trip.distance) / 1000).toFixed(2));
