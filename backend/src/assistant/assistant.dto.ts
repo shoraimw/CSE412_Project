@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
-  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString,
-  IsUUID, IsObject, Matches, MaxLength, ValidateNested,
+  ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString, IsNumber,
+  IsUUID, IsObject, Matches, MaxLength, ValidateNested, Min, Max,
 } from 'class-validator';
 import { CreateRideDto } from '../rides/rides.dto';
 
@@ -14,6 +14,27 @@ export class AssistantMessageDto {
   content!: string;
 }
 
+export class AssistantCurrentLocationDto {
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-90)
+  @Max(90)
+  lat!: number;
+
+  @Type(() => Number)
+  @IsNumber()
+  @Min(-180)
+  @Max(180)
+  lng!: number;
+
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(10000)
+  accuracy?: number;
+}
+
 export class AssistantChatDto {
   @IsArray()
   @ArrayMinSize(1)
@@ -21,6 +42,15 @@ export class AssistantChatDto {
   @ValidateNested({ each: true })
   @Type(() => AssistantMessageDto)
   messages!: AssistantMessageDto[];
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssistantCurrentLocationDto)
+  currentLocation?: AssistantCurrentLocationDto;
+
+  @IsOptional()
+  @IsIn(['auto', 'bn', 'en', 'ar', 'zh', 'hi', 'ur', 'ja', 'ko', 'fr', 'es', 'de', 'ru', 'th', 'ms', 'tr', 'it', 'pt', 'id', 'ne'])
+  replyLanguage?: string;
 }
 
 
@@ -40,6 +70,11 @@ export class AssistantVoiceDto {
   @IsOptional()
   @IsIn(['auto', 'bn', 'en', 'ar', 'zh', 'hi', 'ur', 'ja', 'ko', 'fr', 'es', 'de', 'ru', 'th', 'ms', 'tr', 'it', 'pt', 'id', 'ne'])
   language?: string;
+
+  @IsOptional()
+  @ValidateNested()
+  @Type(() => AssistantCurrentLocationDto)
+  currentLocation?: AssistantCurrentLocationDto;
 }
 
 export class AssistantSharedJoinDto {
