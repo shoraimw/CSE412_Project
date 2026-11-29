@@ -167,7 +167,7 @@
         const point={lat:Number(stop.lat),lng:Number(stop.lng)};
         if(DriveTripMap.validPoint(point))routeStopMarkers.push(DriveTripMap.createMarker(tripMap,point,'destination','Stop '+(index+1)+': '+String(stop.name||'Explore stop')));
       });
-      const routePoints=[data.pickup,...routeStops.map(stop=>({lat:Number(stop.lat),lng:Number(stop.lng)}),data.destination]
+      const routePoints=[data.pickup,...routeStops.map(stop=>({lat:Number(stop.lat),lng:Number(stop.lng)})),data.destination]
         .filter(point=>DriveTripMap.validPoint(point));
       if(routePoints.length>1)routeLine=L.polyline(routePoints.map(point=>[point.lat,point.lng]),{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
       if(!trackingMapFitted){
