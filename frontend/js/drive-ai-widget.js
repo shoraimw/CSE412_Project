@@ -12,7 +12,7 @@
     '<div class="assistant-chat-header"><div class="assistant-brand-mark"><span aria-hidden="true">✦</span><div><strong>DRIVE AI</strong><small>Your multilingual travel helper</small></div></div>',
     '<div class="assistant-chat-header-actions"><button class="button button-outline button-small drive-ai-new-chat" type="button" id="assistantNewChat">New</button><button class="drive-ai-close" type="button" id="assistantWidgetClose" aria-label="Close DRIVE AI">×</button></div></div>',
     '<div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite" aria-relevant="additions">',
-    '<article class="assistant-message assistant"><span class="assistant-speaker">DRIVE AI</span><p>হ্যালো! কোথায় যেতে চান? Type করুন অথবা microphone দিয়ে নিজের ভাষায় বলুন। I can help with rides, sharing and Explore.</p></article></div>',
+    '<article class="assistant-message assistant"><span class="assistant-speaker">DRIVE AI</span><p>হ্যালো! Passenger, Driver বা Vehicle Owner—সবাই নিজের জন্য ride book, shared ride match ও Explore করতে পারবেন। Type করুন অথবা microphone দিয়ে নিজের ভাষায় বলুন।</p></article></div>',
     '<section class="assistant-match-list" id="assistantMatchList" aria-live="polite" hidden></section>',
     '<section class="assistant-action-card" id="assistantActionCard" aria-live="polite" hidden></section>',
     '<div class="assistant-quick-prompts" aria-label="Suggested prompts"><button type="button" data-prompt="আমার জন্য একটা Car ride book করতে সাহায্য করো।">Book a ride</button><button type="button" data-prompt="আমার রুটে কাছাকাছি কোনো shared ride আছে কি না খুঁজে দেখো।">Share a ride</button><button type="button" data-prompt="ঢাকায় historical আর nature type ঘোরার জায়গা সাজেস্ট করো।">Explore</button><button type="button" data-prompt="ঢাকায় ৩-৪টা historical আর nature জায়গা নিয়ে একটা multi-stop trip plan করতে চাই। আগে জায়গাগুলো দেখাও, আমি বেছে নেব।">Multi-stop</button></div>',
@@ -32,6 +32,7 @@
   const launcher = root.querySelector('#driveAiLauncher');
   const close = root.querySelector('#assistantWidgetClose');
   function setOpen(open) {
+    if (!open) window.dispatchEvent(new Event('drive-ai-widget-close'));
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     launcher.setAttribute('aria-label', open ? 'Close DRIVE AI' : 'Need help? Open DRIVE AI');
