@@ -285,11 +285,22 @@ export class AssistantService {
         /बाशा|बारी|बाड़ी/i,
         /होच्छे|हच्छे|कोथाय|कुथाय/i,
         /जाबो|करबो|दिबो|आछे|आचे/i,
-        /रियाजबाग|रियाज़बाग|तालतला|खिलगांव|खिलगाँव|ढाका/i,
+        /रियाजबाग|रियाज़बाग/i,
+        /तालतला/i,
+        /खिलगांव|खिलगाँव/i,
+        /ढाका/i,
+      ];
+      const romanBanglaMarkers = [
+        /\b(?:amar|amr|aamar|ami)\b/i,
+        /\b(?:basha|bari|thikana|hocche)\b/i,
+        /\b(?:kothay|jabo|korbo|diben|ache|apni|thaki)\b/i,
+        /\b(?:riazbagh|riyazbagh|taltola|khilgaon|dhaka)\b/i,
       ];
       const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
+      const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
       const likelyBanglaDespiteDevanagari = hasDevanagariScript && devanagariBanglaCount >= 2;
-      const retryLanguage = likelyBanglaDespiteDevanagari
+      const likelyBanglish = /\b(?:en|hi)\b/.test(detectedLanguage) && romanBanglaCount >= 2;
+      const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish
         ? 'bn'
         : hasArabicScript && !['ar', 'ur', 'fa'].includes(detectedLanguage)
           ? 'ar'
@@ -364,6 +375,7 @@ export class AssistantService {
     let locationSourceMessage = latestUserMessage;
     const isLocationConfirmation = /^(?:(?:option\s*)?[1-6]|first(?:\s+one)?|second(?:\s+one)?|third(?:\s+one)?|yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s,]|$)/i.test(latestUserMessage);
     let confirmedPreviousLocation = false;
+    let selectedLocationNumber: number | null = null;
     if (!this.isLocationStatement(locationSourceMessage) && isLocationConfirmation) {
       const previousAddress = [...messages].reverse().find(message =>
         message.role === 'user' && this.isLocationStatement(message.content),
@@ -371,6 +383,13 @@ export class AssistantService {
       if (previousAddress) {
         locationSourceMessage = previousAddress.content;
         confirmedPreviousLocation = true;
+        const numericOption = latestUserMessage.match(/^(?:option\s*)?([1-6])$/i);
+        const ordinalOption = /^(first|second|third)(?:\s+one)?$/i.exec(latestUserMessage);
+        selectedLocationNumber = numericOption
+          ? Number(numericOption[1])
+          : ordinalOption
+            ? ({ first: 1, second: 2, third: 3 } as Record<string, number>)[ordinalOption[1].toLowerCase()]
+            : null;
       }
     }
 
@@ -381,13 +400,30 @@ export class AssistantService {
         const locations = await this.rides.searchLocations(locationSourceMessage);
         locationSearchHasMatches = locations.length > 0;
         const publicLocations = locations.map(({ lat, lng, label, precision }: any) => ({ label, precision, lat, lng }));
+        const selectedLocation = selectedLocationNumber ? publicLocations[selectedLocationNumber - 1] : null;
+        const selectionContext = selectedLocation
+          ? 'The customer selected option ' + selectedLocationNumber + '. Use this exact candidate as the chosen pickup area: ' + JSON.stringify(selectedLocation) + '. Do not choose another result or ask the customer to confirm the area again.'
+          : selectedLocationNumber
+            ? 'The customer selected option ' + selectedLocationNumber + ', but that option is not in the current result list. Ask them to choose one of the available numbered results; do not ask for the full address.'
+            : confirmedPreviousLocation && publicLocations.length === 1
+              ? 'The customer confirmed the only suggested approximate area. Use this sole candidate as their pickup area and ask for the destination.'
+              : confirmedPreviousLocation && publicLocations.length > 1
+                ? 'The customer replied yes, but several candidates exist. Ask them to select the correct numbered candidate; do not assume which one they mean.'
+                : '';
         locationContext = [
           'SERVER LOCATION LOOKUP: The customer has supplied a real location/address. A map search has already been performed for the following original customer words:',
           locationSourceMessage,
           'Map candidates returned by the server: ' + JSON.stringify(publicLocations),
-          'A server-side location search has already been completed for this turn; do not call search_locations again. Use these returned candidates.',
-          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup. If the result precision is area, clearly call it an approximate area match and never claim it is the exact home/building. ' + (confirmedPreviousLocation ? 'The customer has now confirmed the previously suggested area. Do not ask for confirmation again; acknowledge the pickup area and ask for the destination.' : 'Ask the customer to confirm whether the approximate area is correct before treating it as the pickup. Do not ask them to repeat the full address.') + (publicLocations.length ? ' Show up to three numbered candidate labels and ask the customer to choose the correct one by replying 1, 2 or 3. Never ask them to repeat the full address.' : ' No verified map match was found. Acknowledge the original address and ask them to tap a map pin or provide only one nearby known landmark; never request the entire address again.'),
-        ].join('\n');
+          'A server-side location search has already been completed for this turn; do not call search_locations again. Use only these returned candidates.',
+          'Never show coordinates. Preserve original house/flat/road numbers. If the customer described home/current location/pickup, treat it as pickup. Area-level results are approximate, not an exact home/building.',
+          selectionContext,
+          publicLocations.length && !selectedLocation && !(confirmedPreviousLocation && publicLocations.length === 1)
+            ? 'Show up to three numbered candidate labels and ask the customer to choose the correct one by replying 1, 2 or 3. Never ask them to repeat the full address.'
+            : '',
+          !publicLocations.length
+            ? 'No verified map match was found. Acknowledge the original address and ask them to tap a map pin or provide only one nearby known landmark; never request the entire address again.'
+            : '',
+        ].filter(Boolean).join('\n');
       } catch (error) {
         console.warn('DRIVE AI location preflight failed:', error);
         locationContext = 'SERVER LOCATION LOOKUP: The map provider is temporarily unavailable. Do not claim that the address was found. Acknowledge the address and ask one concise question for a nearby known landmark or map pin; do not ask the customer to repeat the entire address.';
