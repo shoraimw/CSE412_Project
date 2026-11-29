@@ -395,7 +395,7 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
-      await speakMessage(reply);
+      if (voiceModeEnabled) await speakMessage(reply);
       if (result.suggestedMatches) renderMatches(result.suggestedMatches);
       if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
