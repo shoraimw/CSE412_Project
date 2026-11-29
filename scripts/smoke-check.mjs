@@ -341,7 +341,7 @@ if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').inclu
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
-  for(const token of ["drive_consume_ai_voice_request","await this.consumeQuota(token, true)","this.chat(userId, token, messages, true)"]){
+  for(const token of ["drive_consume_ai_voice_request","await this.consumeQuota(token, true)","this.chat(userId, token, messages, true)","audioDuration > 180.5"]){
     if(!aiService.includes(token))failures.push('DRIVE AI voice quota protection is missing '+token+'.');
   }
   for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, confirmedRide, freshQuote)"]){
