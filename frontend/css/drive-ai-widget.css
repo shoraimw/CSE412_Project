@@ -87,3 +87,6 @@
 .assistant-action-stop span{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#f1f3f1;font-size:9px;font-weight:800}
 .assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
 .assistant-voice-controls #assistantVoiceStop[hidden]{display:none!important}
+.assistant-voice-controls #assistantUseLocation{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
+.assistant-voice-controls #assistantUseLocation.location-ready{border-color:#b8d8c3;background:#f0f8f2;color:#176a37}
+.assistant-voice-controls #assistantUseLocation:disabled{opacity:.6;cursor:wait}
