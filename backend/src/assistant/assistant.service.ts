@@ -47,6 +47,8 @@ IMPORTANT SAFETY AND ACTION RULES:
 - The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
 - For Explore multi-stop trips, first use search_explore_places and show real results. Ask the customer to choose 2–10 places in the same city, then collect pickup and vehicle type if missing. Call prepare_multi_stop_ride only with exact place IDs returned by search_explore_places; never invent IDs or places. The tool optimizes the stop order and calculates one authoritative BDT fare for the full route. Show every ordered stop and the total fare. A multi-stop ride is not booked until the customer presses Confirm. If road routing is unavailable, do not use a straight-line fallback or create a booking; explain that the customer should retry.
 - Respect a saved Women Safety preference; otherwise enable it only when the customer explicitly asks. If Women Safety is active, do not offer or join shared rides because the current matching system cannot guarantee a safety-compatible co-passenger. Offer a private ride instead.
+- Never reveal internal database UUIDs or record IDs to customers. Use place names and addresses only.
+- Multi-stop Explore rides are private ride requests in this phase; if the customer asks to share a multi-stop route, explain that shared multi-stop booking is not supported yet.
 - Do not ask for passwords, OTPs, card details, or private payment credentials.
 - Keep the conversation focused on getting around Bangladesh. Use Dhaka as the default city only when the customer has not specified a city for Explore.
 - If the customer asks to book a ride, collect pickup, destination, and vehicle type, then use prepare_ride_confirmation. If they ask to share a ride, search for matches first.
@@ -355,8 +357,7 @@ export class AssistantService {
         const currentDestinationLabel = String(freshQuote.destination?.label || '').trim().toLowerCase();
         const locationChanged = (!!previousPickupLabel && !!currentPickupLabel && previousPickupLabel !== currentPickupLabel)
           || (!!previousDestinationLabel && !!currentDestinationLabel && previousDestinationLabel !== currentDestinationLabel);
-        const previousStopOrder = Array.isArray(dto.quote?.routeStops)
-          ? (dto.quote!.routeStops as any[]).map((stop: any) => String(stop.placeId)).join('|') : '';
+        const previousStopOrder = Array.isArray(ride.routeStopIds) ? ride.routeStopIds.join('|') : '';
         const currentStopOrder = Array.isArray(freshQuote.routeStops)
           ? freshQuote.routeStops.map((stop: any) => String(stop.placeId)).join('|') : '';
         const stopOrderChanged = previousStopOrder !== currentStopOrder;
@@ -567,7 +568,13 @@ export class AssistantService {
         data: {
           ok: true,
           city,
-          optimizedStops: quote.routeStops,
+          optimizedStops: quote.routeStops.map((stop: any) => ({
+            name: stop.name,
+            address: stop.address,
+            order: stop.order,
+            distanceFromPreviousKm: stop.distanceFromPreviousKm,
+            estimatedTravelMinutes: stop.estimatedTravelMinutes,
+          })),
           quote: publicQuote,
           confirmationRequired: true,
         },
@@ -671,7 +678,6 @@ export class AssistantService {
       },
       disclaimer: quote.fareEstimate?.disclaimer,
       routeStops: Array.isArray(quote.routeStops) ? quote.routeStops.map((stop: any) => ({
-        placeId: stop.placeId,
         name: stop.name,
         address: stop.address,
         order: stop.order,
