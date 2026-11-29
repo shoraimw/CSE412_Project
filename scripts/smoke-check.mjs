@@ -329,6 +329,14 @@ const aiSecurityMigrationPath=path.join(root,'supabase','migrations','2026112917
 if(!existsSync(assistantPagePath))failures.push('Missing DRIVE AI customer page.');
 if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.');
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
+const ridesLocationServicePath=path.join(root,'backend','src','rides','rides.service.ts');
+if(!existsSync(ridesLocationServicePath))failures.push('Missing shared location search and geocoding service.');
+else{
+  const ridesLocationService=readFileSync(ridesLocationServicePath,'utf8');
+  for(const token of ['async searchLocations(','photon.komoot.io/api/','nominatim.openstreetmap.org/search?','precision:hasHouseNumber']){
+    if(!ridesLocationService.includes(token))failures.push('DRIVE AI location geocoder is missing '+token+'.');
+  }
+}
 const assistantDtoPath=path.join(root,'backend','src','assistant','assistant.dto.ts');
 if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('@MaxLength(7000000)'))failures.push('DRIVE AI voice DTO must accept bounded three-minute audio payloads.');
 if(!existsSync(assistantServicePath)||!readFileSync(assistantServicePath,'utf8').includes('audio.length > 7000000'))failures.push('DRIVE AI voice service must validate the expanded audio payload limit.');
@@ -341,8 +349,26 @@ if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').inclu
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
-  for(const token of ["drive_consume_ai_voice_request","await this.consumeQuota(token, true)","this.chat(userId, token, messages, true)","audioDuration > 180.5"]){
-    if(!aiService.includes(token))failures.push('DRIVE AI voice quota protection is missing '+token+'.');
+  for(const token of [
+    "drive_consume_ai_voice_request",
+    "await this.consumeQuota(token, true)",
+    "this.chat(userId, token, messages, true)",
+    "audioDuration > 180.5",
+    "devanagariBanglaMarkers",
+    "romanBanglaMarkers",
+    "autoLanguage === 'hi'",
+    "autoLanguage === 'en'",
+    "language: 'bn'",
+    "chat_template_kwargs: { enable_thinking: false, clear_thinking: true }",
+    "name: 'search_locations'",
+    "await this.rides.searchLocations(locationSourceMessage)",
+    "if (name === 'search_locations')",
+    "confirmedPreviousLocation",
+    "private isLocationStatement",
+    "pickupLat: lat",
+    "destinationLat: lat"
+  ]){
+    if(!aiService.includes(token))failures.push('DRIVE AI voice/language/location workflow is missing '+token+'.');
   }
   for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, confirmedRide, freshQuote)"]){
     if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
