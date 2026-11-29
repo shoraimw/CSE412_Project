@@ -368,7 +368,13 @@ export class AssistantService {
             message: 'The fare or route estimate has changed since you reviewed it. Please check the updated details and confirm again.',
             pendingAction: {
               actionType: dto.actionType,
-              ride,
+              ride: ride.routeStopIds?.length ? {
+                ...ride,
+                destinationAddress: freshQuote.destination?.label || ride.destinationAddress,
+                routeStopIds: Array.isArray(freshQuote.routeStops)
+                  ? freshQuote.routeStops.map((stop: any) => String(stop.placeId))
+                  : ride.routeStopIds,
+              } : ride,
               quote: this.publicQuote(freshQuote, ride.vehicleType),
             },
           };
