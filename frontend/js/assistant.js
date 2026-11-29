@@ -252,6 +252,7 @@
     const message = String(text || '').trim();
     if (!message || sending || pendingAction) return;
     sending = true;
+    clearMatches();
     sendButton.disabled = true;
     input.disabled = true;
     status.className = 'assistant-input-note';
@@ -323,6 +324,7 @@
     if (sending) return;
     history = [];
     clearAction();
+    clearMatches();
     messageList.replaceChildren();
     appendMessage('assistant', 'হ্যালো! আমি DRIVE AI। কোথায় যেতে চান? চাইলে Ride estimate, booking, shared ride match অথবা Explore-এর জায়গা খুঁজে দিতে পারি।');
     status.textContent = 'New conversation started.';
