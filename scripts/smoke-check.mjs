@@ -359,6 +359,7 @@ if(existsSync(assistantServicePath)){
     "likelyBanglaDespiteDevanagari",
     "likelyBanglish",
     "retryLanguage",
+    "if (retryText && retryHasExpectedScript)",
     "VOICE_LANGUAGE_NAMES",
     "VOICE LANGUAGE: The customer spoke ",
     "const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish",
