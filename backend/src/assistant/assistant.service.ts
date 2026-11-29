@@ -314,11 +314,37 @@ export class AssistantService {
     if (dto.actionType === 'create_ride') {
       if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
       const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(dto.ride));
-      const result = await this.rides.create(userId, token, ride);
+      const freshQuote = await this.rides.estimate(token, ride);
+      const previousFare = Number(dto.quote?.estimatedFare);
+      const previousDistance = Number(dto.quote?.estimatedDistanceKm);
+      const previousDuration = Number(dto.quote?.estimatedDurationMinutes);
+      const hasPreviousQuote = Number.isFinite(previousFare) && previousFare >= 0
+        && Number.isFinite(previousDistance) && previousDistance > 0
+        && Number.isFinite(previousDuration) && previousDuration > 0;
+      if (hasPreviousQuote) {
+        const fareTolerance = Math.max(5, previousFare * 0.02);
+        const fareChanged = Math.abs(Number(freshQuote.estimatedFare) - previousFare) > fareTolerance;
+        const routeChanged = Math.abs(Number(freshQuote.estimatedDistanceKm) - previousDistance) > 0.5
+          || Math.abs(Number(freshQuote.estimatedDurationMinutes) - previousDuration) > 5;
+        if (fareChanged || routeChanged) {
+          return {
+            ok: false,
+            quoteChanged: true,
+            message: 'The fare or route estimate has changed since you reviewed it. Please check the updated details and confirm again.',
+            pendingAction: {
+              actionType: 'create_ride',
+              ride,
+              quote: this.publicQuote(freshQuote, ride.vehicleType),
+            },
+          };
+        }
+      }
+      const result = await this.rides.create(userId, token, ride, freshQuote);
       return {
         ok: true,
         actionType: dto.actionType,
         message: 'Your ride request has been created. A nearby eligible driver can now accept it.',
+        finalQuote: this.publicQuote(freshQuote, ride.vehicleType),
         result,
       };
     }
