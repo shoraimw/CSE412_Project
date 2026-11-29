@@ -335,7 +335,7 @@ if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').inclu
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
-  for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, ride)"]){
+  for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, confirmedRide, freshQuote)"]){
     if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
   }
   if(aiService.includes("name: 'create_ride'"))failures.push('The model must not have a direct ride-creation tool; booking requires a customer confirmation click.');
