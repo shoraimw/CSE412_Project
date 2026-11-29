@@ -2,6 +2,7 @@ import 'reflect-metadata';
 import { httpServerHandler } from 'cloudflare:node';
 import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
+import express from 'express';
 import { AppModule } from './app.module';
 import { getCorsOptions } from './config/cors';
 import { setDriveRuntimeConfig, type DriveAiBinding } from './config/runtime-config';
@@ -23,7 +24,7 @@ function addSecurityHeaders(response: Response): Response {
   headers.set('X-DNS-Prefetch-Control', 'off');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set('Permissions-Policy', 'geolocation=(self), notifications=(self), camera=(), microphone=()');
+  headers.set('Permissions-Policy', 'geolocation=(self), notifications=(self), camera=(), microphone=(self)');
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   return new Response(response.body, {
@@ -50,7 +51,11 @@ async function createHandler(bindings: Env) {
     nodeEnv: 'production',
   });
 
-  const app = await NestFactory.create(AppModule, { bodyParser: true });
+  const app = await NestFactory.create(AppModule, { bodyParser: false });
+  // Voice recordings are base64-encoded JSON. Raise Express's default 100 KB limit
+  // to a bounded 2 MB so the documented 30-second recording can reach Whisper.
+  app.use(express.json({ limit: '2mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
   app.setGlobalPrefix('api');
   app.enableCors(getCorsOptions());
   app.useGlobalPipes(new ValidationPipe({
