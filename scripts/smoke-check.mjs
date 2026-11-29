@@ -333,7 +333,7 @@ if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
 if(!existsSync(assistantModulePath)||!readFileSync(assistantModulePath,'utf8').includes('RidesModule, TouristModule'))failures.push('DRIVE AI must reuse the existing ride and Explore modules.');
-if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?:DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
+if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?: DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
 if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindings.AI'))failures.push('Cloudflare Worker must pass its AI binding to NestJS.');
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
