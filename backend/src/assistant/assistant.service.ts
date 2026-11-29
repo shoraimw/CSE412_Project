@@ -6,7 +6,7 @@ import { RidesService } from '../rides/rides.service';
 import { CreateRideDto } from '../rides/rides.dto';
 import { TouristService } from '../tourist/tourist.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
-import { AssistantConfirmDto, AssistantMessageDto } from './assistant.dto';
+import { AssistantConfirmDto, AssistantMessageDto, AssistantSharedJoinDto } from './assistant.dto';
 
 type VehicleType = 'car' | 'bike' | 'cng';
 type ToolCall = {
@@ -123,24 +123,7 @@ const TOOL_DEFINITIONS: any[] = [
       },
     },
   },
-  {
-    type: 'function',
-    function: {
-      name: 'prepare_shared_ride_join',
-      description: 'Prepare a confirmation card to join one existing compatible shared ride. This does NOT join until the customer confirms.',
-      parameters: {
-        type: 'object',
-        properties: {
-          rideId: { type: 'string', description: 'The exact ride_id returned by find_shared_ride_matches.' },
-          pickupAddress: { type: 'string' },
-          destinationAddress: { type: 'string' },
-          vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
-        },
-        required: ['rideId', 'pickupAddress', 'destinationAddress', 'vehicleType'],
-        additionalProperties: false,
-      },
-    },
-  },
+
 ];
 
 @Injectable()
@@ -179,6 +162,7 @@ export class AssistantService {
       ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
     ];
     let toolCallsUsed = 0;
+    let suggestedMatches: any = null;
 
     for (let round = 0; round < MAX_TOOL_ROUNDS; round += 1) {
       let response: any;
@@ -203,7 +187,7 @@ export class AssistantService {
       const calls: ToolCall[] = Array.isArray(assistantMessage.tool_calls) ? assistantMessage.tool_calls : [];
       if (!calls.length) {
         const content = typeof assistantMessage.content === 'string' ? assistantMessage.content.trim() : '';
-        return { message: content || 'I’m here to help with your DRIVE journey. Where would you like to go?', pendingAction: null };
+        return { message: content || 'I’m here to help with your DRIVE journey. Where would you like to go?', pendingAction: null, suggestedMatches };
       }
 
       modelMessages.push({
@@ -240,6 +224,8 @@ export class AssistantService {
             name,
             content: JSON.stringify(result.data),
           });
+
+          if (result.suggestedMatches) suggestedMatches = result.suggestedMatches;
 
           if (result.pendingAction) {
             const final = await runtime.ai.run(MODEL, {
@@ -285,6 +271,32 @@ export class AssistantService {
     };
   }
 
+  async prepareSharedJoin(token: string, dto: AssistantSharedJoinDto) {
+    const rideId = this.cleanText(dto.rideId, 64);
+    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rideId)) {
+      throw new BadRequestException('Choose a shared ride from the available matches.');
+    }
+    const ride = this.toRideDto(dto);
+    const quote = await this.rides.estimate(token, ride);
+    const matches = await this.findSharedMatches(token, ride, quote);
+    const match = matches.find((candidate: any) => candidate.ride_id === rideId);
+    if (!match) throw new BadRequestException('That shared ride is no longer route-compatible or has no seats available.');
+    return {
+      message: 'এই shared ride-টি এখনো compatible এবং seat available আছে। নিচের তথ্য দেখে Confirm করুন।',
+      pendingAction: {
+        actionType: 'join_shared_ride',
+        sharedRide: {
+          rideId,
+          pickupAddress: ride.pickupAddress,
+          destinationAddress: ride.destinationAddress,
+          vehicleType: ride.vehicleType,
+        },
+        match,
+        quote: this.publicQuote(quote, ride.vehicleType),
+      },
+    };
+  }
+
   async confirm(userId: string, token: string, dto: AssistantConfirmDto) {
     if (dto.actionType === 'create_ride') {
       if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
@@ -323,7 +335,7 @@ export class AssistantService {
     };
   }
 
-  private async executeTool(name: string, args: any, token: string): Promise<{ data: any; pendingAction?: any }> {
+  private async executeTool(name: string, args: any, token: string): Promise<{ data: any; pendingAction?: any; suggestedMatches?: any }> {
     if (name === 'estimate_ride') {
       const ride = this.toRideDto(args);
       const quote = await this.rides.estimate(token, ride);
@@ -338,6 +350,12 @@ export class AssistantService {
         data: {
           ok: true,
           matchRule: 'Pickup and destination each within 3 km; same vehicle type; matched ride with an available seat.',
+          matches,
+        },
+        suggestedMatches: {
+          pickupAddress: ride.pickupAddress,
+          destinationAddress: ride.destinationAddress,
+          vehicleType: ride.vehicleType,
           matches,
         },
       };
@@ -380,31 +398,6 @@ export class AssistantService {
       };
     }
 
-    if (name === 'prepare_shared_ride_join') {
-      const rideId = this.cleanText(args.rideId, 64);
-      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(rideId)) {
-        throw new BadRequestException('Choose a shared ride from the available matches.');
-      }
-      const ride = this.toRideDto(args);
-      const quote = await this.rides.estimate(token, ride);
-      const matches = await this.findSharedMatches(token, ride, quote);
-      const match = matches.find((candidate: any) => candidate.ride_id === rideId);
-      if (!match) throw new BadRequestException('That shared ride is no longer route-compatible or has no seats available.');
-      return {
-        data: { ok: true, confirmationRequired: true, match },
-        pendingAction: {
-          actionType: 'join_shared_ride',
-          sharedRide: {
-            rideId,
-            pickupAddress: ride.pickupAddress,
-            destinationAddress: ride.destinationAddress,
-            vehicleType: ride.vehicleType,
-          },
-          match,
-          quote: this.publicQuote(quote, ride.vehicleType),
-        },
-      };
-    }
 
     throw new BadRequestException('That DRIVE AI action is not available.');
   }
