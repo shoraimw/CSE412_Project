@@ -365,6 +365,14 @@ if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').inclu
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantMic"')||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceLanguage"'))failures.push('DRIVE AI must expose a voice recorder and language selector.');
 if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('action.quote?.pickupLabel'))failures.push('Ride confirmation must show the geocoded pickup and destination labels.');
 if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('The dedicated DRIVE AI navigation link must be removed from the homepage.');
+const workerRuntimePath=path.join(root,'backend','src','worker.ts');
+if(!existsSync(workerRuntimePath))failures.push('Cloudflare Worker runtime is missing.');
+else{
+  const workerRuntime=readFileSync(workerRuntimePath,'utf8');
+  if(!workerRuntime.includes("microphone=(self)"))failures.push('DRIVE AI voice must be allowed by the microphone Permissions-Policy.');
+  if(!workerRuntime.includes("express.json({ limit: '2mb' })"))failures.push('Worker JSON body limit must allow bounded base64 voice recordings.');
+  if(!workerRuntime.includes("bodyParser: false"))failures.push('Worker must disable the default small body parser before installing the bounded parser.');
+}
 const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
 const aiWidgetCssPath=path.join(frontend,'css','drive-ai-widget.css');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Need help?'))failures.push('The floating DRIVE AI robot launcher is missing.');
