@@ -261,7 +261,9 @@ export class RidesService{
     throw new BadRequestException('One selected Explore place does not have verified map coordinates.');
   }
 
-  const pickup=await this.geocode(dto.pickupAddress);
+  const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
+    ?{lat:dto.pickupLat,lng:dto.pickupLng,label:dto.pickupAddress.trim()}
+    :await this.geocode(dto.pickupAddress);
   const points=[pickup,...selected.map((place:any)=>({lat:Number(place.latitude),lng:Number(place.longitude)}))];
   const route=await this.routes.optimizeStops(points);
   const orderedPlaces=route.orderedInputIndices.slice(1).map((inputIndex:number)=>selected[inputIndex-1]);
