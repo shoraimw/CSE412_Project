@@ -15,6 +15,7 @@
   const matchList = $('assistantMatchList');
   const micButton = $('assistantMic');
   const voiceLanguage = $('assistantVoiceLanguage');
+  const voiceStopButton = $('assistantVoiceStop');
   let history = [];
   let pendingAction = null;
   let sending = false;
@@ -23,6 +24,7 @@
   let recordingChunks = [];
   let recordingTimeout = null;
   let recording = false;
+  let voiceModeEnabled = false;
   let lastDetectedLanguage = 'auto';
 
   const voiceLocales = {
@@ -41,7 +43,7 @@
   }
 
   function speakMessage(content) {
-    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return Promise.resolve();
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(String(content || ''));
     utterance.lang = speechLocale();
@@ -50,7 +52,32 @@
     const voice = voices.find(item => item.lang.toLowerCase() === utterance.lang.toLowerCase())
       || voices.find(item => item.lang.toLowerCase().startsWith(prefix));
     if (voice) utterance.voice = voice;
-    window.speechSynthesis.speak(utterance);
+    return new Promise(resolve => {
+      utterance.onend = resolve;
+      utterance.onerror = resolve;
+      try { window.speechSynthesis.speak(utterance); }
+      catch { resolve(); }
+    });
+  }
+
+  function updateVoiceModeUI() {
+    if (voiceStopButton) voiceStopButton.hidden = !voiceModeEnabled;
+    if (micButton) micButton.title = voiceModeEnabled ? 'Record or stop the current voice message' : 'Start voice conversation';
+  }
+
+  function stopVoiceMode() {
+    voiceModeEnabled = false;
+    window.speechSynthesis?.cancel();
+    if (recording) stopVoiceRecording();
+    updateVoiceModeUI();
+    status.textContent = 'Voice mode stopped. You can continue typing.';
+  }
+
+  function scheduleVoiceRestart() {
+    if (!voiceModeEnabled || pendingAction) return;
+    window.setTimeout(() => {
+      if (voiceModeEnabled && !pendingAction && !sending && !recording) void startVoiceRecording();
+    }, 500);
   }
 
   function appendMessage(role, content) {
@@ -181,14 +208,18 @@
     actionCard.hidden = false;
 
     const heading = element('div', 'assistant-action-heading');
+    const isMultiStop = action.actionType === 'create_multi_stop_ride';
+    const isRideRequest = action.actionType === 'create_ride' || isMultiStop;
     heading.append(
-      element('span', 'assistant-action-kicker', action.actionType === 'join_shared_ride' ? 'SHARED RIDE MATCH' : 'RIDE REQUEST PREVIEW'),
-      element('h2', '', action.actionType === 'join_shared_ride' ? 'Review your shared ride' : 'Review your ride')
+      element('span', 'assistant-action-kicker', action.actionType === 'join_shared_ride'
+        ? 'SHARED RIDE MATCH' : isMultiStop ? 'EXPLORE MULTI-STOP RIDE' : 'RIDE REQUEST PREVIEW'),
+      element('h2', '', action.actionType === 'join_shared_ride'
+        ? 'Review your shared ride' : isMultiStop ? 'Review your Explore trip' : 'Review your ride')
     );
     actionCard.appendChild(heading);
 
     const details = element('div', 'assistant-action-details');
-    if (action.actionType === 'create_ride') {
+    if (isRideRequest) {
       details.append(
         actionRow('Pickup', action.quote?.pickupLabel || action.ride?.pickupAddress || '—'),
         actionRow('Destination', action.quote?.destinationLabel || action.ride?.destinationAddress || '—'),
@@ -196,6 +227,22 @@
         actionRow('Ride type', action.ride?.isShared ? 'Shared ride request' : 'Private ride'),
         actionRow('Women Safety', action.ride?.womenSafetyPreference ? 'Enabled' : 'Not requested')
       );
+      if (isMultiStop && Array.isArray(action.quote?.routeStops)) {
+        const stopPanel = element('div', 'assistant-action-stops');
+        stopPanel.appendChild(element('strong', '', 'Optimized stop order'));
+        action.quote.routeStops.forEach((stop, index) => {
+          const line = element('div', 'assistant-action-stop');
+          line.append(
+            element('span', '', String(index + 1)),
+            element('div', '', stop.name
+              + (stop.address && stop.address !== stop.name ? ' · ' + stop.address : '')
+              + ' · ' + Number(stop.distanceFromPreviousKm || 0).toFixed(2) + ' km'
+              + ' · ' + Math.round(Number(stop.estimatedTravelMinutes || 0)) + ' min from previous stop')
+          );
+          stopPanel.appendChild(line);
+        });
+        details.appendChild(stopPanel);
+      }
     } else {
       details.append(
         actionRow('Pickup', action.quote?.pickupLabel || action.sharedRide?.pickupAddress || '—'),
@@ -223,7 +270,9 @@
     const note = element('p', 'assistant-action-note',
       action.actionType === 'join_shared_ride'
         ? 'DRIVE will recheck route compatibility and seat availability when you confirm. The final shared fare is recalculated by the backend.'
-        : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. DRIVE rechecks the fare and route when you confirm; if they change, you will review the updated quote again. No driver has accepted the request yet.');
+        : isMultiStop
+          ? 'Every selected stop is included in this ride request. DRIVE rechecks the optimized stop order and full-route fare when you confirm. Payment is handled after the trip is completed.'
+          : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. DRIVE rechecks the fare and route when you confirm; if they change, you will review the updated quote again. No driver has accepted the request yet.');
     actionCard.appendChild(note);
 
     const actions = element('div', 'assistant-action-buttons');
@@ -233,8 +282,11 @@
       clearAction();
       appendMessage('assistant', 'ঠিক আছে — কোনো Ride Request পাঠানো হয়নি। অন্য কিছু করতে চাইলে বলুন।');
       status.textContent = 'No booking was sent.';
+      scheduleVoiceRestart();
     });
-    const confirm = element('button', 'button button-dark', action.actionType === 'join_shared_ride' ? 'Confirm shared ride' : 'Confirm ride request');
+    const confirm = element('button', 'button button-dark',
+      action.actionType === 'join_shared_ride' ? 'Confirm shared ride'
+        : isMultiStop ? 'Confirm multi-stop ride' : 'Confirm ride request');
     confirm.type = 'button';
     confirm.addEventListener('click', confirmAction);
     actions.append(cancel, confirm);
@@ -250,38 +302,50 @@
     status.textContent = 'Checking the latest route, fare and availability…';
     try {
       const confirmationPayload = pendingAction.actionType === 'create_ride'
-        ? { actionType: 'create_ride', ride: pendingAction.ride, quote: pendingAction.quote }
+        || pendingAction.actionType === 'create_multi_stop_ride'
+        ? { actionType: pendingAction.actionType, ride: pendingAction.ride, quote: pendingAction.quote }
         : { actionType: 'join_shared_ride', sharedRide: pendingAction.sharedRide };
       const result = await driveRequest('/assistant/confirm', {
         method: 'POST',
         body: JSON.stringify(confirmationPayload)
       });
       if (result.quoteChanged && result.pendingAction) {
-        appendMessage('assistant', result.message || 'The fare or route has changed. Please review the updated details.');
+        const updatedMessage = result.message || 'The fare or route has changed. Please review the updated details.';
+        appendMessage('assistant', updatedMessage);
         renderAction(result.pendingAction);
         status.textContent = 'The updated fare and route need your confirmation before the request is sent.';
+        if (voiceModeEnabled) await speakMessage(updatedMessage);
         return;
       }
       const actionType = pendingAction.actionType;
       clearAction();
       clearMatches();
-      if (actionType === 'create_ride') {
+      if (actionType === 'create_ride' || actionType === 'create_multi_stop_ride') {
         const ride = result.result || {};
         if (ride.womenSafety?.shareToken) {
           const shareUrl = new URL('shared-trip.html?token=' + encodeURIComponent(ride.womenSafety.shareToken), location.href).toString();
           try { sessionStorage.setItem('drive_pending_share_url', shareUrl); } catch {}
         }
-        appendMessage('assistant', result.message || 'Your ride request has been created. A nearby eligible driver can now accept it.');
-        status.textContent = 'Ride request created successfully.';
+        const confirmationReply = result.message || (actionType === 'create_multi_stop_ride'
+          ? 'Your multi-stop Explore ride request has been created.'
+          : 'Your ride request has been created. A nearby eligible driver can now accept it.');
+        appendMessage('assistant', confirmationReply);
+        status.textContent = actionType === 'create_multi_stop_ride'
+          ? 'Multi-stop ride request created successfully.'
+          : 'Ride request created successfully.';
+        if (voiceModeEnabled) await speakMessage(confirmationReply);
       } else {
-        appendMessage('assistant', (result.message || 'You joined the shared ride.') +
-          (result.result?.passengerFare !== undefined ? ' Your current fare share is ' + driveMoney(result.result.passengerFare) + '.' : ''));
+        const confirmationReply = (result.message || 'You joined the shared ride.') +
+          (result.result?.passengerFare !== undefined ? ' Your current fare share is ' + driveMoney(result.result.passengerFare) + '.' : '');
+        appendMessage('assistant', confirmationReply);
         status.textContent = 'Shared ride joined successfully.';
+        if (voiceModeEnabled) await speakMessage(confirmationReply);
       }
       const link = element('a', 'assistant-dashboard-link', 'Open My Trips →');
       link.href = 'dashboard.html';
       messageList.appendChild(link);
       messageList.scrollTop = messageList.scrollHeight;
+      scheduleVoiceRestart();
     } catch (error) {
       status.textContent = error.message || 'The action could not be confirmed.';
       status.className = 'assistant-input-note error';
@@ -331,6 +395,7 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
+      if (voiceModeEnabled) await speakMessage(reply);
       if (result.suggestedMatches) renderMatches(result.suggestedMatches);
       if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
@@ -347,7 +412,10 @@
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
       if (micButton) micButton.disabled = Boolean(pendingAction);
-      if (!pendingAction) input.focus();
+      if (!pendingAction) {
+        if (voiceModeEnabled) scheduleVoiceRestart();
+        else input.focus();
+      }
     }
   }
 
@@ -366,6 +434,7 @@
       input.disabled = false;
       sendButton.disabled = false;
       if (micButton) micButton.disabled = false;
+      if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
     if (blob.size > 1050000) {
@@ -374,6 +443,7 @@
       input.disabled = false;
       sendButton.disabled = false;
       if (micButton) micButton.disabled = false;
+      if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
 
@@ -412,6 +482,7 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
+      await speakMessage(reply);
       if (result.suggestedMatches) renderMatches(result.suggestedMatches);
       if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
@@ -428,11 +499,16 @@
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
       if (micButton) micButton.disabled = Boolean(pendingAction);
-      if (!pendingAction) input.focus();
+      if (!pendingAction) {
+        if (voiceModeEnabled) scheduleVoiceRestart();
+        else input.focus();
+      }
     }
   }
 
   function discardVoiceRecording() {
+    voiceModeEnabled = false;
+    updateVoiceModeUI();
     if (recording && mediaRecorder && mediaRecorder.state !== 'inactive') {
       recording = false;
       if (recordingTimeout) {
@@ -466,11 +542,15 @@
     if (sending || pendingAction || recording) return;
     if (!hasActiveSession()) {
       showSignInPrompt();
+      voiceModeEnabled = false;
+      updateVoiceModeUI();
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       status.textContent = 'Voice recording is not supported in this browser. You can still type your message.';
       status.className = 'assistant-input-note error';
+      voiceModeEnabled = false;
+      updateVoiceModeUI();
       return;
     }
     try {
@@ -524,7 +604,14 @@
       status.className = 'assistant-input-note error';
       input.disabled = false;
       sendButton.disabled = false;
-      if (micButton) micButton.disabled = false;
+      voiceModeEnabled = false;
+      updateVoiceModeUI();
+      if (micButton) {
+        micButton.disabled = false;
+        micButton.classList.remove('recording');
+        micButton.textContent = '🎙';
+        micButton.setAttribute('aria-label', 'Record a voice message');
+      }
     }
   }
 
@@ -534,9 +621,16 @@
   });
 
   micButton?.addEventListener('click', () => {
-    if (recording) stopVoiceRecording();
-    else void startVoiceRecording();
+    if (recording) {
+      stopVoiceRecording();
+      status.textContent = 'Sending your voice message…';
+    } else {
+      voiceModeEnabled = true;
+      updateVoiceModeUI();
+      void startVoiceRecording();
+    }
   });
+  voiceStopButton?.addEventListener('click', stopVoiceMode);
 
   input.addEventListener('input', () => {
     input.style.height = 'auto';
@@ -565,7 +659,7 @@
     clearAction();
     clearMatches();
     messageList.replaceChildren();
-    appendMessage('assistant', 'হ্যালো! আমি DRIVE AI। কোথায় যেতে চান? চাইলে Ride estimate, booking, shared ride match অথবা Explore-এর জায়গা খুঁজে দিতে পারি।');
+    appendMessage('assistant', 'হ্যালো! Passenger, Driver বা Vehicle Owner—সবাই নিজের জন্য ride book, shared ride match ও Explore করতে পারবেন। কোথায় যেতে চান?');
     status.textContent = 'New conversation started.';
     status.className = 'assistant-input-note';
     input.disabled = false;
@@ -576,6 +670,7 @@
       micButton.textContent = '🎙';
     }
     input.focus();
+    if (voiceModeEnabled) scheduleVoiceRestart();
   });
 
 })();

@@ -38,15 +38,18 @@ IMPORTANT SAFETY AND ACTION RULES:
 - A ride is NOT booked when you prepare a confirmation. The customer must press the explicit Confirm button shown by the app. Never say that a ride is booked until the backend confirms it.
 - You cannot collect payments, change payment status, contact drivers, or bypass platform security.
 - Never claim that a driver has accepted a request unless the backend result says so.
-- Ride fares are authoritative only when returned by estimate_ride or prepare_ride_confirmation. The backend recalculates the fare when a booking is confirmed. Currency settlement is BDT; the interface may display a converted estimate.
+- Ride fares are authoritative only when returned by estimate_ride, prepare_ride_confirmation, or prepare_multi_stop_ride. The backend recalculates the fare when a booking is confirmed. Currency settlement is BDT; the interface may display a converted estimate.
 - When a quote includes resolved pickupLabel and destinationLabel, show those exact matched places to the customer. If either label does not match the intended location or is too broad, ask for a more specific address instead of preparing a booking.
 - The current route provider may not include live traffic. Be honest about any route estimate disclaimer.
 - For shared rides, call find_shared_ride_matches using the customer's pickup, destination, and vehicle. Only show matches returned by the tool. Treat them as potential matches, not confirmed joins. Never expose another passenger's identity, phone number, precise live location, or internal UUID/record IDs. Ask the customer whether they want to review a compatible ride or create a new shared request.
 - A shared-ride join is not complete until the customer presses Confirm and the backend verifies that both pickup and destination are within the allowed route distance and a seat is still available.
 - For Explore requests, ask about preferences if unclear. Offer categories as a short bullet list: Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. The current live Explore catalogue has History, Culture, Nature, Beach, Adventure and Wildlife entries; Food, Shopping and Religious entries may not be available yet. Use search_explore_places for real catalogue results, present matches as a clear bullet list with a short reason to visit, and clearly say when a category has no current listings. Do not invent places.
 - The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
-- Voice messages are transcribed by DRIVE AI and must be treated like the customer typed the transcript. Multi-stop itinerary booking is still planned for a later phase. You may recommend places now, but do not claim to have created a multi-stop ride.
+- Voice messages are transcribed by DRIVE AI and must be treated like the customer typed the transcript.
+- For Explore multi-stop trips, first use search_explore_places and show real results. Ask the customer to choose 2–10 places in the same city, then collect pickup and vehicle type if missing. Call prepare_multi_stop_ride only with exact place IDs returned by search_explore_places; never invent IDs or places. The tool optimizes the stop order and calculates one authoritative BDT fare for the full route. Show every ordered stop and the total fare. A multi-stop ride is not booked until the customer presses Confirm. If road routing is unavailable, do not use a straight-line fallback or create a booking; explain that the customer should retry.
 - Respect a saved Women Safety preference; otherwise enable it only when the customer explicitly asks. If Women Safety is active, do not offer or join shared rides because the current matching system cannot guarantee a safety-compatible co-passenger. Offer a private ride instead.
+- Never reveal internal database UUIDs or record IDs to customers. Use place names and addresses only.
+- Multi-stop Explore rides are private ride requests in this phase; if the customer asks to share a multi-stop route, explain that shared multi-stop booking is not supported yet.
 - Do not ask for passwords, OTPs, card details, or private payment credentials.
 - Keep the conversation focused on getting around Bangladesh. Use Dhaka as the default city only when the customer has not specified a city for Explore.
 - If the customer asks to book a ride, collect pickup, destination, and vehicle type, then use prepare_ride_confirmation. If they ask to share a ride, search for matches first.
@@ -125,6 +128,26 @@ const TOOL_DEFINITIONS: any[] = [
           seatsRequested: { type: 'integer', minimum: 1, maximum: 8 },
         },
         required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'prepare_multi_stop_ride',
+      description: 'Prepare a real Explore multi-stop ride preview for 2–10 active places selected by the customer from search_explore_places. Uses exact returned place IDs, same-city validation, optimized road stop order, and a backend-calculated fare. Does NOT create a ride request; the customer must confirm.',
+      parameters: {
+        type: 'object',
+        properties: {
+          city: { type: 'string', description: 'The exact city used in the Explore search.' },
+          pickupAddress: { type: 'string', description: 'Customer pickup address in Bangladesh.' },
+          placeIds: { type: 'array', items: { type: 'string' }, description: '2–10 exact place IDs returned by search_explore_places and explicitly selected by the customer.' },
+          vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
+          womenSafetyPreference: { type: 'boolean' },
+          seatsRequested: { type: 'integer', minimum: 1, maximum: 8 },
+        },
+        required: ['city', 'pickupAddress', 'placeIds', 'vehicleType'],
         additionalProperties: false,
       },
     },
@@ -353,10 +376,12 @@ export class AssistantService {
   }
 
   async confirm(userId: string, token: string, dto: AssistantConfirmDto) {
-    if (dto.actionType === 'create_ride') {
+    if (dto.actionType === 'create_ride' || dto.actionType === 'create_multi_stop_ride') {
       if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
       const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(dto.ride));
-      const freshQuote = await this.rides.estimate(token, ride);
+      const freshQuote: any = ride.routeStopIds?.length
+        ? await this.rides.estimateMultiStop(token, ride)
+        : await this.rides.estimate(token, ride);
       const previousFare = Number(dto.quote?.estimatedFare);
       const previousDistance = Number(dto.quote?.estimatedDistanceKm);
       const previousDuration = Number(dto.quote?.estimatedDurationMinutes);
@@ -374,14 +399,24 @@ export class AssistantService {
         const currentDestinationLabel = String(freshQuote.destination?.label || '').trim().toLowerCase();
         const locationChanged = (!!previousPickupLabel && !!currentPickupLabel && previousPickupLabel !== currentPickupLabel)
           || (!!previousDestinationLabel && !!currentDestinationLabel && previousDestinationLabel !== currentDestinationLabel);
-        if (fareChanged || routeChanged || locationChanged) {
+        const previousStopOrder = Array.isArray(ride.routeStopIds) ? ride.routeStopIds.join('|') : '';
+        const currentStopOrder = Array.isArray(freshQuote.routeStops)
+          ? freshQuote.routeStops.map((stop: any) => String(stop.placeId)).join('|') : '';
+        const stopOrderChanged = previousStopOrder !== currentStopOrder;
+        if (fareChanged || routeChanged || locationChanged || stopOrderChanged) {
           return {
             ok: false,
             quoteChanged: true,
             message: 'The fare or route estimate has changed since you reviewed it. Please check the updated details and confirm again.',
             pendingAction: {
-              actionType: 'create_ride',
-              ride,
+              actionType: dto.actionType,
+              ride: ride.routeStopIds?.length ? {
+                ...ride,
+                destinationAddress: freshQuote.destination?.label || ride.destinationAddress,
+                routeStopIds: Array.isArray(freshQuote.routeStops)
+                  ? freshQuote.routeStops.map((stop: any) => String(stop.placeId))
+                  : ride.routeStopIds,
+              } : ride,
               quote: this.publicQuote(freshQuote, ride.vehicleType),
             },
           };
@@ -395,11 +430,29 @@ export class AssistantService {
         destinationLng: Number(freshQuote.destination.lng),
       };
       const result = await this.rides.create(userId, token, confirmedRide, freshQuote);
+      let savedPlanId: string | null = null;
+      if (dto.actionType === 'create_multi_stop_ride') {
+        try {
+          const savedPlan = await this.tourist.saveOptimizedPlan(userId, token, {
+            city: ride.routeStopCity || '',
+            routeStops: freshQuote.routeStops,
+            origin: { lat: Number(freshQuote.pickup.lat), lng: Number(freshQuote.pickup.lng) },
+            totalDistanceKm: Number(freshQuote.estimatedDistanceKm),
+            approximateTravelMinutes: Number(freshQuote.estimatedDurationMinutes),
+          });
+          savedPlanId = savedPlan.id;
+        } catch (error) {
+          console.warn('DRIVE AI ride was created, but its Explore plan could not be saved:', error);
+        }
+      }
       return {
         ok: true,
         actionType: dto.actionType,
-        message: 'Your ride request has been created. A nearby eligible driver can now accept it.',
+        message: dto.actionType === 'create_multi_stop_ride'
+          ? 'Your multi-stop Explore ride request has been created with all selected stops. A nearby eligible driver can now accept it.'
+          : 'Your ride request has been created. A nearby eligible driver can now accept it.',
         finalQuote: this.publicQuote(freshQuote, ride.vehicleType),
+        savedPlanId,
         result,
       };
     }
@@ -533,6 +586,54 @@ export class AssistantService {
     }
 
 
+    if (name === 'prepare_multi_stop_ride') {
+      const city = this.cleanText(args.city, 60);
+      const placeIds = Array.isArray(args.placeIds)
+        ? args.placeIds.slice(0, 10).map((value: unknown) => this.cleanText(value, 64))
+        : [];
+      if (placeIds.length < 2 || placeIds.length > 10
+        || placeIds.some((id: string) => !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+        || new Set(placeIds).size !== placeIds.length) {
+        throw new BadRequestException('Select 2–10 different places from the current Explore results.');
+      }
+      const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto({
+        pickupAddress: args.pickupAddress,
+        destinationAddress: 'Explore multi-stop itinerary',
+        vehicleType: args.vehicleType,
+        womenSafetyPreference: args.womenSafetyPreference,
+        seatsRequested: args.seatsRequested,
+        routeStopCity: city,
+        routeStopIds: placeIds,
+      }));
+      const quote = await this.rides.estimateMultiStop(token, ride);
+      const publicQuote = this.publicQuote(quote, ride.vehicleType);
+      const preparedRide = {
+        ...ride,
+        destinationAddress: quote.destination.label,
+        routeStopIds: quote.routeStops.map((stop: any) => stop.placeId),
+      };
+      return {
+        data: {
+          ok: true,
+          city,
+          optimizedStops: quote.routeStops.map((stop: any) => ({
+            name: stop.name,
+            address: stop.address,
+            order: stop.order,
+            distanceFromPreviousKm: stop.distanceFromPreviousKm,
+            estimatedTravelMinutes: stop.estimatedTravelMinutes,
+          })),
+          quote: publicQuote,
+          confirmationRequired: true,
+        },
+        pendingAction: {
+          actionType: 'create_multi_stop_ride',
+          ride: preparedRide,
+          quote: publicQuote,
+        },
+      };
+    }
+
     throw new BadRequestException('That DRIVE AI action is not available.');
   }
 
@@ -566,10 +667,20 @@ export class AssistantService {
 
   private toRideDto(input: any): CreateRideDto {
     const pickupAddress = this.cleanText(input.pickupAddress, 160);
-    const destinationAddress = this.cleanText(input.destinationAddress, 160);
+    const routeStopIds = Array.isArray(input.routeStopIds)
+      ? input.routeStopIds.slice(0, 10).map((value: unknown) => this.cleanText(value, 64))
+      : [];
+    const routeStopCity = this.cleanText(input.routeStopCity, 60);
+    const destinationAddress = this.cleanText(input.destinationAddress, 160)
+      || (routeStopIds.length ? 'Explore multi-stop itinerary' : '');
     const vehicleType = input.vehicleType as VehicleType;
-    if (!pickupAddress || !destinationAddress) {
-      throw new BadRequestException('Please provide both pickup and destination locations.');
+    if (!pickupAddress || (!destinationAddress && !routeStopIds.length)) {
+      throw new BadRequestException('Please provide a pickup and a destination or selected Explore stops.');
+    }
+    if (routeStopIds.length && (routeStopIds.length < 2 || !routeStopCity
+      || routeStopIds.some((id: string) => !/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id))
+      || new Set(routeStopIds).size !== routeStopIds.length)) {
+      throw new BadRequestException('Choose 2–10 unique Explore places from one city.');
     }
     if (!['car', 'bike', 'cng'].includes(vehicleType)) {
       throw new BadRequestException('Choose Car, Bike, or CNG.');
@@ -586,7 +697,10 @@ export class AssistantService {
       womenSafetyPreference: input.womenSafetyPreference === true,
       seatsRequested,
       routePreference: 'balanced',
-      notes: 'Prepared with DRIVE AI after customer review.',
+      ...(routeStopIds.length ? { routeStopIds, routeStopCity } : {}),
+      notes: routeStopIds.length
+        ? 'Multi-stop Explore itinerary prepared with DRIVE AI after customer review.'
+        : 'Prepared with DRIVE AI after customer review.',
     };
   }
 
@@ -611,6 +725,13 @@ export class AssistantService {
         note: quote.routeSummary?.note,
       },
       disclaimer: quote.fareEstimate?.disclaimer,
+      routeStops: Array.isArray(quote.routeStops) ? quote.routeStops.map((stop: any) => ({
+        name: stop.name,
+        address: stop.address,
+        order: stop.order,
+        distanceFromPreviousKm: stop.distanceFromPreviousKm,
+        estimatedTravelMinutes: stop.estimatedTravelMinutes,
+      })) : [],
     };
   }
 }
