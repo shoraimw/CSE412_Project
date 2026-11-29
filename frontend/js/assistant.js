@@ -1,6 +1,5 @@
 (() => {
   const $ = id => document.getElementById(id);
-  const tokenKey = typeof DRIVE_TOKEN_KEY === 'string' ? DRIVE_TOKEN_KEY : 'drive_access_token';
   if (!driveRequireAuth('assistant.html')) return;
 
   const session = driveSession();
@@ -325,8 +324,4 @@
     input.value = '';
     input.focus();
   });
-
-  if (!localStorage.getItem(tokenKey)) {
-    status.textContent = 'Please sign in to use DRIVE AI.';
-  }
-})();
+\n})();
