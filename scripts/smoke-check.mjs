@@ -345,6 +345,9 @@ if(existsSync(assistantServicePath)){
   if(!aiService.includes('applySavedSafetyPreference')||!aiService.includes('Shared rides are unavailable while your Women Safety preference is enabled'))failures.push('DRIVE AI must respect saved Women Safety settings and prevent unsafe shared-ride matching.');
   if(!aiService.includes('quoteChanged')||!aiService.includes('this.rides.create(userId, token, confirmedRide, freshQuote)'))failures.push('AI ride booking must require renewed confirmation if the live fare or route changes.');
   if(!aiService.includes('@cf/openai/whisper-large-v3-turbo')||!aiService.includes('async voiceChat('))failures.push('DRIVE AI must transcribe multilingual voice messages with Whisper.');
+  for(const token of ['prepare_multi_stop_ride','create_multi_stop_ride','estimateMultiStop','saveOptimizedPlan']){
+    if(!aiService.includes(token))failures.push('DRIVE AI multi-stop Explore is missing '+token+'.');
+  }
 }
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('rows[0].display_name'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('trustedEstimateValid'))failures.push('AI-confirmed fare quotes must be preserved when the ride request is created.');
@@ -365,6 +368,12 @@ const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
 const aiWidgetCssPath=path.join(frontend,'css','drive-ai-widget.css');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Need help?'))failures.push('The floating DRIVE AI robot launcher is missing.');
 if(!existsSync(aiWidgetCssPath)||!readFileSync(aiWidgetCssPath,'utf8').includes('.drive-ai-robot'))failures.push('The floating DRIVE AI robot styling is missing.');
+if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Multi-stop'))failures.push('The floating DRIVE AI widget must offer multi-stop Explore.');
+if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('assistantVoiceStop'))failures.push('The floating DRIVE AI widget must expose a voice-mode stop control.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceStop"'))failures.push('The dedicated DRIVE AI page must expose a voice-mode stop control.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('voiceModeEnabled'))failures.push('DRIVE AI must support continuous voice turns.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('create_multi_stop_ride'))failures.push('DRIVE AI chat must render and confirm multi-stop bookings.');
+
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('js/drive-ai-widget.js'))failures.push('The homepage must load the floating DRIVE AI widget.');
 if(!existsSync(aiMigrationPath))failures.push('Missing DRIVE AI quota and shared-route matching migration.');
 else{
@@ -396,6 +405,19 @@ else{
     if(!aiMultiRoleMigration.includes(token))failures.push('Multi-role and self-accept migration is missing '+token+'.');
   }
 }
+const multiStopMigrationPath=path.join(root,'supabase','migrations','20261129190000_drive_multistop_ride_routes.sql');
+if(!existsSync(multiStopMigrationPath))failures.push('Missing persisted multi-stop ride route migration.');
+else{
+  const multiStopMigration=readFileSync(multiStopMigrationPath,'utf8').toLowerCase();
+  if(!multiStopMigration.includes('route_stops jsonb'))failures.push('Ride requests must persist the ordered multi-stop route.');
+}
+const routesServicePath=path.join(root,'backend','src','routes','routes.service.ts');
+if(!existsSync(routesServicePath)||!readFileSync(routesServicePath,'utf8').includes('async optimizeStops('))failures.push('Backend must optimize the order of multiple Explore stops.');
+if(!existsSync(routesServicePath)||!readFileSync(routesServicePath,'utf8').includes('destination=any'))failures.push('OSRM must optimize the final Explore destination as well as intermediate stops.');
+const rideDtoPath=path.join(root,'backend','src','rides','rides.dto.ts');
+if(!existsSync(rideDtoPath)||!readFileSync(rideDtoPath,'utf8').includes('routeStopIds?:string[]'))failures.push('Ride booking DTO must validate selected Explore stop IDs.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Driver workspace must show every ordered Explore stop.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Passenger My Trips must show every ordered Explore stop.');
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
 if(!existsSync(aiGlobalQuotaMigrationPath))failures.push('Missing global daily Workers AI quota guard.');
 else{
