@@ -61,15 +61,132 @@ export class RidesService{
     },
   };
  }
- async create(userId:string,token:string,dto:CreateRideDto,trustedEstimate?:any){
-  if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
+ async estimateMultiStop(token:string,dto:CreateRideDto){
+  const ids=dto.routeStopIds||[];
+  if(!dto.pickupAddress?.trim())throw new BadRequestException('A pickup location is required for the Explore itinerary.');
+  if(ids.length<2||ids.length>10||new Set(ids).size!==ids.length)throw new BadRequestException('Choose between 2 and 10 different Explore destinations.');
+  if(!dto.routeStopCity?.trim())throw new BadRequestException('Choose the city for your Explore destinations.');
+  if(!['car','bike','cng'].includes(dto.vehicleType))throw new BadRequestException('Choose Car, Bike, or CNG.');
 
-  const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
-    ?{lat:dto.pickupLat,lng:dto.pickupLng}
-    :await this.geocode(dto.pickupAddress);
-  const destination=dto.destinationLat!==undefined&&dto.destinationLng!==undefined
-    ?{lat:dto.destinationLat,lng:dto.destinationLng}
-    :await this.geocode(dto.destinationAddress);
+  const {data,error}=await this.db(token).from('tourist_places')
+    .select('id,name,city,address,latitude,longitude,is_active')
+    .in('id',ids).eq('is_active',true);
+  if(error)throw new ServiceUnavailableException('Explore destinations could not be verified.');
+  if(!data||data.length!==ids.length)throw new BadRequestException('One or more selected Explore places are no longer available.');
+  const byId=new Map(data.map((place:any)=>[String(place.id),place]));
+  const selected=ids.map(id=>byId.get(id));
+  if(selected.some((place:any)=>!place||String(place.city).toLowerCase()!==dto.routeStopCity!.trim().toLowerCase())){
+    throw new BadRequestException('All Explore stops must be active places in the same selected city.');
+  }
+  if(selected.some((place:any)=>!Number.isFinite(Number(place.latitude))||!Number.isFinite(Number(place.longitude)))){
+    throw new BadRequestException('One selected Explore place does not have verified map coordinates.');
+  }
+
+  const pickup=await this.geocode(dto.pickupAddress);
+  const points=[pickup,...selected.map((place:any)=>({lat:Number(place.latitude),lng:Number(place.longitude)}))];
+  const route=await this.routes.optimizeStops(points);
+  const orderedPlaces=route.orderedInputIndices.slice(1).map((inputIndex:number)=>selected[inputIndex-1]);
+  if(orderedPlaces.length!==selected.length)throw new ServiceUnavailableException('The optimized Explore route did not include every selected stop.');
+  const routeStops=orderedPlaces.map((place:any,index:number)=>{
+    const leg=route.legs[index];
+    return {
+      placeId:String(place.id),
+      name:String(place.name),
+      address:String(place.address||place.name),
+      lat:Number(place.latitude),
+      lng:Number(place.longitude),
+      order:index+1,
+      distanceFromPreviousKm:Number(leg.distanceKm),
+      estimatedTravelMinutes:Number(leg.durationMinutes),
+    };
+  });
+  const finalStop=routeStops[routeStops.length-1];
+  const destination={lat:finalStop.lat,lng:finalStop.lng,label:finalStop.address};
+  let demandRow:any=null;
+  try{
+    const demandResult=await this.db(token).rpc('drive_demand_snapshot',{
+      p_lat:pickup.lat,p_lng:pickup.lng,p_vehicle_type:dto.vehicleType,p_radius_km:5,
+    });
+    if(!demandResult.error)demandRow=Array.isArray(demandResult.data)?demandResult.data[0]:demandResult.data;
+  }catch{}
+  const fareEstimate=await this.fare.estimate({
+    distanceKm:route.distanceKm,vehicleType:dto.vehicleType,durationMinutes:route.durationMinutes,
+  },demandRow?{
+    openRequests:Number(demandRow.open_requests||0),
+    availableDrivers:Number(demandRow.available_drivers||0),
+  }:undefined);
+  return {
+    currency:'BDT',
+    estimatedFare:fareEstimate.estimatedFare,
+    estimatedDistanceKm:route.distanceKm,
+    estimatedDurationMinutes:route.durationMinutes,
+    pickup,destination,routeStops,
+    routeGeometry:route.geometry,
+    fareEstimate,
+    routeSummary:{
+      provider:route.provider,trafficStatus:route.trafficStatus,
+      distanceKm:route.distanceKm,durationMinutes:route.durationMinutes,note:route.note,
+    },
+  };
+ }
+ private async validateMultiStopQuote(token:string,dto:CreateRideDto,quote:any){
+  const ids=dto.routeStopIds||[];
+  const stops=Array.isArray(quote?.routeStops)?quote.routeStops:[];
+  if(ids.length<2||ids.length>10||stops.length!==ids.length
+    ||new Set(ids).size!==ids.length||new Set(stops.map((stop:any)=>String(stop.placeId))).size!==ids.length
+    ||ids.some(id=>!stops.some((stop:any)=>String(stop.placeId)===id))){
+    throw new BadRequestException('The optimized Explore route is incomplete. Please prepare it again.');
+  }
+  if(!quote.fareEstimate||!Number.isFinite(Number(quote.estimatedFare))||Number(quote.estimatedFare)<0
+    ||!Number.isFinite(Number(quote.estimatedDistanceKm))||Number(quote.estimatedDistanceKm)<=0
+    ||!Number.isFinite(Number(quote.estimatedDurationMinutes))||Number(quote.estimatedDurationMinutes)<=0
+    ||!Number.isFinite(Number(quote.pickup?.lat))||!Number.isFinite(Number(quote.pickup?.lng))
+    ||!Number.isFinite(Number(quote.destination?.lat))||!Number.isFinite(Number(quote.destination?.lng))){
+    throw new BadRequestException('The optimized Explore fare quote is invalid. Please prepare it again.');
+  }
+  const {data,error}=await this.db(token).from('tourist_places')
+    .select('id,city,latitude,longitude,is_active').in('id',ids).eq('is_active',true);
+  if(error)throw new ServiceUnavailableException('Explore stops could not be revalidated.');
+  if(!data||data.length!==ids.length||data.some((place:any)=>String(place.city).toLowerCase()!==String(dto.routeStopCity||'').toLowerCase())){
+    throw new BadRequestException('One or more Explore stops changed or are no longer available. Please prepare the trip again.');
+  }
+  const byId=new Map(data.map((place:any)=>[String(place.id),place]));
+  for(const stop of stops){
+    const place:any=byId.get(String(stop.placeId));
+    if(!place||Math.abs(Number(place.latitude)-Number(stop.lat))>0.000001
+      ||Math.abs(Number(place.longitude)-Number(stop.lng))>0.000001
+      ||!Number.isInteger(Number(stop.order))||Number(stop.order)<1||Number(stop.order)>ids.length){
+      throw new BadRequestException('An Explore stop changed after the route preview. Please prepare the trip again.');
+    }
+  }
+  const orderedStops=[...stops].sort((a:any,b:any)=>Number(a.order)-Number(b.order));
+  if(orderedStops.some((stop:any,index:number)=>Number(stop.order)!==index+1)
+    ||orderedStops.map((stop:any)=>String(stop.placeId)).join('|')!==ids.join('|')
+    ||Math.abs(Number(quote.destination.lat)-Number(orderedStops[orderedStops.length-1].lat))>0.000001
+    ||Math.abs(Number(quote.destination.lng)-Number(orderedStops[orderedStops.length-1].lng))>0.000001){
+    throw new BadRequestException('The optimized Explore stop order changed. Please prepare the trip again.');
+  }
+  return quote;
+ }
+
+ async create(userId:string,token:string,dto:CreateRideDto,trustedEstimate?:any){
+  const multiStopQuote=dto.routeStopIds?.length
+    ?trustedEstimate?.routeStops?.length
+      ?await this.validateMultiStopQuote(token,dto,trustedEstimate)
+      :await this.estimateMultiStop(token,dto)
+    :null;
+  if(!dto.pickupAddress?.trim()||(!dto.destinationAddress?.trim()&&!multiStopQuote))throw new BadRequestException('Pickup and destination are required.');
+
+  const pickup=multiStopQuote
+    ?{lat:multiStopQuote.pickup.lat,lng:multiStopQuote.pickup.lng,label:multiStopQuote.pickup.label}
+    :dto.pickupLat!==undefined&&dto.pickupLng!==undefined
+      ?{lat:dto.pickupLat,lng:dto.pickupLng}
+      :await this.geocode(dto.pickupAddress);
+  const destination=multiStopQuote
+    ?{lat:multiStopQuote.destination.lat,lng:multiStopQuote.destination.lng,label:multiStopQuote.destination.label}
+    :dto.destinationLat!==undefined&&dto.destinationLng!==undefined
+      ?{lat:dto.destinationLat,lng:dto.destinationLng}
+      :await this.geocode(dto.destinationAddress);
 
   const straightKm=haversine(pickup,destination);
   if(!Number.isFinite(straightKm)||straightKm<=0)throw new BadRequestException('Pickup and destination must be different valid locations.');
@@ -78,7 +195,16 @@ export class RidesService{
   // no longer supplies a hand-entered distance, traffic level or demand level.
   // Always obtain the authoritative route on the server. Browser-supplied
   // distance, duration or traffic values are never trusted for the fare.
-  const routeResult=await this.routes.optimize({
+  const routeResult=multiStopQuote?{
+    provider:multiStopQuote.routeSummary.provider,
+    trafficStatus:'unavailable' as const,
+    note:multiStopQuote.routeSummary.note,
+    selectedRoute:{
+      id:1,distanceKm:multiStopQuote.estimatedDistanceKm,
+      durationMinutes:multiStopQuote.estimatedDurationMinutes,
+      geometry:multiStopQuote.routeGeometry,
+    },
+  }:await this.routes.optimize({
     pickupLat:pickup.lat,
     pickupLng:pickup.lng,
     destinationLat:destination.lat,
@@ -92,18 +218,21 @@ export class RidesService{
   const computedDurationMinutes=validRouteQuote&&Number.isFinite(Number(selectedRoute.durationMinutes))
     ?Math.max(1,Math.round(Number(selectedRoute.durationMinutes)))
     :Math.max(1,Math.round(computedEstimatedKm/25*60));
-  const trustedFareEstimate=trustedEstimate?.fareEstimate;
-  const trustedEstimateValid=!!trustedFareEstimate
+  const trustedFareEstimate=multiStopQuote?.fareEstimate||trustedEstimate?.fareEstimate;
+  const trustedEstimateValid=!!multiStopQuote||(
+    !!trustedFareEstimate
     &&Number.isFinite(Number(trustedEstimate.estimatedFare))
     &&Number(trustedEstimate.estimatedFare)>=0
     &&Number.isFinite(Number(trustedEstimate.estimatedDistanceKm))
     &&Number(trustedEstimate.estimatedDistanceKm)>0
     &&Number.isFinite(Number(trustedEstimate.estimatedDurationMinutes))
     &&Number(trustedEstimate.estimatedDurationMinutes)>0
-    &&Number(trustedFareEstimate.estimatedFare)===Number(trustedEstimate.estimatedFare);
-  const estimatedKm=trustedEstimateValid?Number(trustedEstimate.estimatedDistanceKm):computedEstimatedKm;
-  const durationMinutes=trustedEstimateValid
-    ?Math.max(1,Math.round(Number(trustedEstimate.estimatedDurationMinutes)))
+    &&Number(trustedFareEstimate.estimatedFare)===Number(trustedEstimate.estimatedFare)
+  );
+  const estimatedKm=multiStopQuote?Number(multiStopQuote.estimatedDistanceKm)
+    :trustedEstimateValid?Number(trustedEstimate.estimatedDistanceKm):computedEstimatedKm;
+  const durationMinutes=multiStopQuote?Number(multiStopQuote.estimatedDurationMinutes)
+    :trustedEstimateValid?Math.max(1,Math.round(Number(trustedEstimate.estimatedDurationMinutes)))
     :computedDurationMinutes;
   let demandRow:any=null;
   if(!trustedEstimateValid){
@@ -114,7 +243,7 @@ export class RidesService{
       if(!demandResult.error)demandRow=Array.isArray(demandResult.data)?demandResult.data[0]:demandResult.data;
     }catch{}
   }
-  const fareEstimate=trustedEstimateValid?trustedFareEstimate:await this.fare.estimate({
+  const fareEstimate=multiStopQuote?multiStopQuote.fareEstimate:trustedEstimateValid?trustedFareEstimate:await this.fare.estimate({
     distanceKm:estimatedKm,
     vehicleType:dto.vehicleType,
     durationMinutes,
@@ -129,9 +258,10 @@ export class RidesService{
     pickup_label:dto.pickupAddress.trim(),
     pickup_lat:pickup.lat,
     pickup_lng:pickup.lng,
-    destination_label:dto.destinationAddress.trim(),
+    destination_label:multiStopQuote?.destination.label||dto.destinationAddress.trim(),
     destination_lat:destination.lat,
     destination_lng:destination.lng,
+    route_stops:multiStopQuote?.routeStops||[],
     requested_vehicle:dto.vehicleType,
     payment_method:null,
     is_shared:!!dto.isShared,
@@ -239,6 +369,7 @@ export class RidesService{
       durationMinutes,
       note:routeResult.note,
     },
+    routeStops:multiStopQuote?.routeStops||[],
     fareEstimate,
   };
  }
@@ -585,9 +716,9 @@ export class RidesService{
 
   return {...data,historyRecorded:true,autoCompleted,autoCompletionError};
  }
- async tracking(userId:string,token:string,id:string){const ride=await this.get(userId,token,id);const {data,error}=await this.db(token).from('trip_locations').select('latitude,longitude,recorded_at,heading,speed_kph').eq('ride_id',id).order('recorded_at',{ascending:false}).limit(1).maybeSingle();if(error)throw new ServiceUnavailableException(error.message);const request=ride.request||{};return {rideId:ride.id,status:ride.status,driverId:ride.driver_id,vehicleType:request.requested_vehicle||null,currentLocation:data?{lat:data.latitude,lng:data.longitude,updatedAt:data.recorded_at,heading:data.heading,speedKph:data.speed_kph}:null,pickup:{lat:request.pickup_lat,lng:request.pickup_lng},destination:{lat:request.destination_lat,lng:request.destination_lng},updatedAt:data?.recorded_at||null};}
+ async tracking(userId:string,token:string,id:string){const ride=await this.get(userId,token,id);const {data,error}=await this.db(token).from('trip_locations').select('latitude,longitude,recorded_at,heading,speed_kph').eq('ride_id',id).order('recorded_at',{ascending:false}).limit(1).maybeSingle();if(error)throw new ServiceUnavailableException(error.message);const request=ride.request||{};return {rideId:ride.id,status:ride.status,driverId:ride.driver_id,vehicleType:request.requested_vehicle||null,currentLocation:data?{lat:data.latitude,lng:data.longitude,updatedAt:data.recorded_at,heading:data.heading,speedKph:data.speed_kph}:null,pickup:{lat:request.pickup_lat,lng:request.pickup_lng},destination:{lat:request.destination_lat,lng:request.destination_lng},routeStops:Array.isArray(request.route_stops)?request.route_stops:[],updatedAt:data?.recorded_at||null};}
  async openShared(token:string,role:Role){if(role!=='passenger')throw new ForbiddenException('Only passengers can join shared rides.');const {data,error}=await this.db(token).rpc('drive_list_shared_rides');if(error)throw new ServiceUnavailableException(error.message);return data||[];}
  async joinShared(userId:string,token:string,id:string,role:Role){if(role!=='passenger')throw new ForbiddenException('Only passengers can join shared rides.');const {data,error}=await this.db(token).rpc('drive_join_shared_ride',{p_ride_id:id});if(error||!data)throw new BadRequestException(error?.message||'Could not join this shared ride.');return data;}
- private formatRequest(r:any,ride:any):any{return {id:ride?.id||r.id,requestId:r.id,rideId:ride?.id||null,passengerId:r.passenger_id,pickupAddress:r.pickup_label,destinationAddress:r.destination_label,vehicleType:r.requested_vehicle,paymentMethod:r.payment_method||null,cancellationFee:Number(r.cancellation_fee||0),cancellationFeePercent:Number(r.cancellation_fee_percent??20),isShared:r.is_shared,womenSafetyPreference:r.women_safety_preference,status:ride?.status||r.status,requestStatus:r.status,estimatedFare:Number(r.estimated_fare||0),actualFare:ride?.actual_fare==null?null:Number(ride.actual_fare),actualFareBreakdown:ride?.actual_fare_breakdown||{},fareFinalizationPending:ride?.status==='completed'&&ride?.actual_fare==null,distanceKm:r.estimated_distance_km,etaMinutes:r.estimated_duration_minutes,createdAt:r.created_at,driver_id:ride?.driver_id||null,request:r,ride};}
- private formatDriverRide(r:any){const q=r.ride_requests||{};return {id:r.id,requestId:r.request_id,rideId:r.id,passengerId:q.passenger_id,pickupAddress:q.pickup_label,destinationAddress:q.destination_label,vehicleType:q.requested_vehicle,paymentMethod:q.payment_method||null,cancellationFee:Number(q.cancellation_fee||0),cancellationFeePercent:Number(q.cancellation_fee_percent??20),isShared:q.is_shared,status:r.status,estimatedFare:Number(q.estimated_fare||0),actualFare:r.actual_fare==null?null:Number(r.actual_fare),actualFareBreakdown:r.actual_fare_breakdown||{},fareFinalizationPending:r.status==='completed'&&r.actual_fare==null,distanceKm:q.estimated_distance_km,createdAt:r.created_at,driver_id:r.driver_id,request:q,ride:r};}
+ private formatRequest(r:any,ride:any):any{return {id:ride?.id||r.id,requestId:r.id,rideId:ride?.id||null,passengerId:r.passenger_id,pickupAddress:r.pickup_label,destinationAddress:r.destination_label,routeStops:Array.isArray(r.route_stops)?r.route_stops:[],vehicleType:r.requested_vehicle,paymentMethod:r.payment_method||null,cancellationFee:Number(r.cancellation_fee||0),cancellationFeePercent:Number(r.cancellation_fee_percent??20),isShared:r.is_shared,womenSafetyPreference:r.women_safety_preference,status:ride?.status||r.status,requestStatus:r.status,estimatedFare:Number(r.estimated_fare||0),actualFare:ride?.actual_fare==null?null:Number(ride.actual_fare),actualFareBreakdown:ride?.actual_fare_breakdown||{},fareFinalizationPending:ride?.status==='completed'&&ride?.actual_fare==null,distanceKm:r.estimated_distance_km,etaMinutes:r.estimated_duration_minutes,createdAt:r.created_at,driver_id:ride?.driver_id||null,request:r,ride};}
+ private formatDriverRide(r:any){const q=r.ride_requests||{};return {id:r.id,requestId:r.request_id,rideId:r.id,passengerId:q.passenger_id,pickupAddress:q.pickup_label,destinationAddress:q.destination_label,routeStops:Array.isArray(q.route_stops)?q.route_stops:[],vehicleType:q.requested_vehicle,paymentMethod:q.payment_method||null,cancellationFee:Number(q.cancellation_fee||0),cancellationFeePercent:Number(q.cancellation_fee_percent??20),isShared:q.is_shared,status:r.status,estimatedFare:Number(q.estimated_fare||0),actualFare:r.actual_fare==null?null:Number(r.actual_fare),actualFareBreakdown:r.actual_fare_breakdown||{},fareFinalizationPending:r.status==='completed'&&r.actual_fare==null,distanceKm:q.estimated_distance_km,createdAt:r.created_at,driver_id:r.driver_id,request:q,ride:r};}
 }
