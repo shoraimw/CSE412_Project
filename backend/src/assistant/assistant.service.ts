@@ -32,6 +32,11 @@ You can understand and reply in Bangla, Banglish (Bangla written with Latin lett
 IMPORTANT SAFETY AND ACTION RULES:
 - Never invent a fare, route distance, ETA, driver, nearby passenger, place, or availability. Use the provided DRIVE tools for live platform data.
 - Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
+- LOCATION-FIRST RULE: When a customer gives a home address, current location, pickup, drop-off, road, area, building, or landmark in any supported language, resolve it with search_locations before asking them for more details. Do not ignore an address and do not reply with a generic "Where would you like to go?" after the customer has already supplied a location.
+- If the customer says "my home", "my address", "I live here", or equivalent Bangla/Banglish wording, treat that location as their proposed pickup. Preserve house/flat/road numbers from the original words. Use the map candidates returned by search_locations; never invent coordinates or a more precise building.
+- If a map result is area-level, say it is an approximate area match and ask the customer to confirm the area or select a nearby landmark/map pin. Do not claim that an area centroid is their exact home. If a building-level result is returned, show its exact returned label and ask for confirmation when needed.
+- If the customer has provided only a pickup, acknowledge it and ask for the destination. Do not ask them to repeat the pickup address. Ask only for the next missing detail.
+- Keep the customer's spoken language. Auto-detected Bengali must receive a Bangla reply; Arabic must receive an Arabic reply. Never translate a voice transcript into Hindi or another language unless the customer asks.
 - If the customer does not ask to share, default to a private ride. Do not ask whether they want sharing unless their wording suggests it.
 - Leave Women Safety preference off unless the customer explicitly asks for it or their saved DRIVE safety preference enables it. Do not ask an extra safety question during every booking.
 - Default to one seat unless the customer specifies otherwise.
@@ -60,13 +65,34 @@ const TOOL_DEFINITIONS: any[] = [
   {
     type: 'function',
     function: {
+      name: 'search_locations',
+      description: 'Resolve a customer-provided home, pickup, drop-off, address, neighbourhood, road or landmark into real Bangladesh map candidates. Call this whenever a customer provides a location, even if they have not yet asked to book. Keep the original address and house numbers; use searchQuery as a clean Latin-script place-name query when the original is spoken/written in Bangla or Banglish.',
+      parameters: {
+        type: 'object',
+        properties: {
+          query: { type: 'string', description: 'The exact location words or full address supplied by the customer.' },
+          searchQuery: { type: 'string', description: 'Optional normalized or Latin-script place-name query for better map matching, e.g. Riazbagh, Taltola, Khilgaon, Dhaka.' },
+          intent: { type: 'string', enum: ['pickup', 'destination', 'unknown'], description: 'Whether the customer described this as their home/current pickup or as a destination.' },
+        },
+        required: ['query'],
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: 'function',
+    function: {
       name: 'estimate_ride',
       description: 'Get the authoritative DRIVE server-side fare, distance and ETA estimate. Use only when pickup, destination and vehicle are known.',
       parameters: {
         type: 'object',
         properties: {
           pickupAddress: { type: 'string', description: 'Customer pickup address in Bangladesh.' },
+          pickupLat: { type: 'number' },
+          pickupLng: { type: 'number' },
           destinationAddress: { type: 'string', description: 'Customer destination address in Bangladesh.' },
+          destinationLat: { type: 'number' },
+          destinationLng: { type: 'number' },
           vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
         },
         required: ['pickupAddress', 'destinationAddress', 'vehicleType'],
@@ -83,7 +109,11 @@ const TOOL_DEFINITIONS: any[] = [
         type: 'object',
         properties: {
           pickupAddress: { type: 'string' },
+          pickupLat: { type: 'number' },
+          pickupLng: { type: 'number' },
           destinationAddress: { type: 'string' },
+          destinationLat: { type: 'number' },
+          destinationLng: { type: 'number' },
           vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
           womenSafetyPreference: { type: 'boolean', description: 'True only if the customer explicitly wants Women Safety enabled.' },
         },
@@ -121,7 +151,11 @@ const TOOL_DEFINITIONS: any[] = [
         type: 'object',
         properties: {
           pickupAddress: { type: 'string' },
+          pickupLat: { type: 'number' },
+          pickupLng: { type: 'number' },
           destinationAddress: { type: 'string' },
+          destinationLat: { type: 'number' },
+          destinationLng: { type: 'number' },
           vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
           isShared: { type: 'boolean' },
           womenSafetyPreference: { type: 'boolean' },
@@ -142,6 +176,8 @@ const TOOL_DEFINITIONS: any[] = [
         properties: {
           city: { type: 'string', description: 'The exact city used in the Explore search.' },
           pickupAddress: { type: 'string', description: 'Customer pickup address in Bangladesh.' },
+          pickupLat: { type: 'number' },
+          pickupLng: { type: 'number' },
           placeIds: { type: 'array', items: { type: 'string' }, description: '2–10 exact place IDs returned by search_explore_places and explicitly selected by the customer.' },
           vehicleType: { type: 'string', enum: ['car', 'bike', 'cng'] },
           womenSafetyPreference: { type: 'boolean' },
