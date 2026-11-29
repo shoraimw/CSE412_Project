@@ -61,7 +61,7 @@ export class RidesService{
     },
   };
  }
- async create(userId:string,token:string,dto:CreateRideDto){
+ async create(userId:string,token:string,dto:CreateRideDto,trustedEstimate?:any){
   if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
 
   const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
@@ -88,18 +88,33 @@ export class RidesService{
   const selectedRoute=routeResult.selectedRoute;
   const proposedKm=Number(selectedRoute?.distanceKm);
   const validRouteQuote=Number.isFinite(proposedKm)&&proposedKm>=straightKm*0.95&&proposedKm<=straightKm*5;
-  const estimatedKm=Number((validRouteQuote?proposedKm:straightKm*1.25).toFixed(2));
-  const durationMinutes=validRouteQuote&&Number.isFinite(Number(selectedRoute.durationMinutes))
+  const computedEstimatedKm=Number((validRouteQuote?proposedKm:straightKm*1.25).toFixed(2));
+  const computedDurationMinutes=validRouteQuote&&Number.isFinite(Number(selectedRoute.durationMinutes))
     ?Math.max(1,Math.round(Number(selectedRoute.durationMinutes)))
-    :Math.max(1,Math.round(estimatedKm/25*60));
+    :Math.max(1,Math.round(computedEstimatedKm/25*60));
+  const trustedFareEstimate=trustedEstimate?.fareEstimate;
+  const trustedEstimateValid=!!trustedFareEstimate
+    &&Number.isFinite(Number(trustedEstimate.estimatedFare))
+    &&Number(trustedEstimate.estimatedFare)>=0
+    &&Number.isFinite(Number(trustedEstimate.estimatedDistanceKm))
+    &&Number(trustedEstimate.estimatedDistanceKm)>0
+    &&Number.isFinite(Number(trustedEstimate.estimatedDurationMinutes))
+    &&Number(trustedEstimate.estimatedDurationMinutes)>0
+    &&Number(trustedFareEstimate.estimatedFare)===Number(trustedEstimate.estimatedFare);
+  const estimatedKm=trustedEstimateValid?Number(trustedEstimate.estimatedDistanceKm):computedEstimatedKm;
+  const durationMinutes=trustedEstimateValid
+    ?Math.max(1,Math.round(Number(trustedEstimate.estimatedDurationMinutes)))
+    :computedDurationMinutes;
   let demandRow:any=null;
-  try{
-    const demandResult=await this.db(token).rpc('drive_demand_snapshot',{
-      p_lat:pickup.lat,p_lng:pickup.lng,p_vehicle_type:dto.vehicleType,p_radius_km:5,
-    });
-    if(!demandResult.error)demandRow=Array.isArray(demandResult.data)?demandResult.data[0]:demandResult.data;
-  }catch{}
-  const fareEstimate=await this.fare.estimate({
+  if(!trustedEstimateValid){
+    try{
+      const demandResult=await this.db(token).rpc('drive_demand_snapshot',{
+        p_lat:pickup.lat,p_lng:pickup.lng,p_vehicle_type:dto.vehicleType,p_radius_km:5,
+      });
+      if(!demandResult.error)demandRow=Array.isArray(demandResult.data)?demandResult.data[0]:demandResult.data;
+    }catch{}
+  }
+  const fareEstimate=trustedEstimateValid?trustedFareEstimate:await this.fare.estimate({
     distanceKm:estimatedKm,
     vehicleType:dto.vehicleType,
     durationMinutes,
