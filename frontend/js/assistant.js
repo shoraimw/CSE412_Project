@@ -181,7 +181,7 @@
     const note = element('p', 'assistant-action-note',
       action.actionType === 'join_shared_ride'
         ? 'DRIVE will recheck route compatibility and seat availability when you confirm. The final shared fare is recalculated by the backend.'
-        : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. This is an estimate; no driver has accepted the request yet.');
+        : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. DRIVE rechecks the fare and route when you confirm; if they change, you will review the updated quote again. No driver has accepted the request yet.');
     actionCard.appendChild(note);
 
     const actions = element('div', 'assistant-action-buttons');
@@ -208,12 +208,18 @@
     status.textContent = 'Checking the latest route, fare and availability…';
     try {
       const confirmationPayload = pendingAction.actionType === 'create_ride'
-        ? { actionType: 'create_ride', ride: pendingAction.ride }
+        ? { actionType: 'create_ride', ride: pendingAction.ride, quote: pendingAction.quote }
         : { actionType: 'join_shared_ride', sharedRide: pendingAction.sharedRide };
       const result = await driveRequest('/assistant/confirm', {
         method: 'POST',
         body: JSON.stringify(confirmationPayload)
       });
+      if (result.quoteChanged && result.pendingAction) {
+        appendMessage('assistant', result.message || 'The fare or route has changed. Please review the updated details.');
+        renderAction(result.pendingAction);
+        status.textContent = 'The updated fare and route need your confirmation before the request is sent.';
+        return;
+      }
       const actionType = pendingAction.actionType;
       clearAction();
       clearMatches();
