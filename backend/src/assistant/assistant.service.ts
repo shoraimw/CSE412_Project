@@ -169,7 +169,7 @@ export class AssistantService {
       throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API Worker yet.');
     }
     const audio = String(dto.audioBase64 || '').trim();
-    if (audio.length < 100 || audio.length > 1500000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+    if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
       throw new BadRequestException('Please record a shorter voice message and try again.');
     }
 
