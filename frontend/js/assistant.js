@@ -148,16 +148,16 @@
     const details = element('div', 'assistant-action-details');
     if (action.actionType === 'create_ride') {
       details.append(
-        actionRow('Pickup', action.ride?.pickupAddress || '—'),
-        actionRow('Destination', action.ride?.destinationAddress || '—'),
+        actionRow('Pickup', action.quote?.pickupLabel || action.ride?.pickupAddress || '—'),
+        actionRow('Destination', action.quote?.destinationLabel || action.ride?.destinationAddress || '—'),
         actionRow('Vehicle', String(action.ride?.vehicleType || '—').toUpperCase()),
         actionRow('Ride type', action.ride?.isShared ? 'Shared ride request' : 'Private ride'),
         actionRow('Women Safety', action.ride?.womenSafetyPreference ? 'Enabled' : 'Not requested')
       );
     } else {
       details.append(
-        actionRow('Pickup', action.sharedRide?.pickupAddress || '—'),
-        actionRow('Destination', action.sharedRide?.destinationAddress || '—'),
+        actionRow('Pickup', action.quote?.pickupLabel || action.sharedRide?.pickupAddress || '—'),
+        actionRow('Destination', action.quote?.destinationLabel || action.sharedRide?.destinationAddress || '—'),
         actionRow('Vehicle', String(action.sharedRide?.vehicleType || '—').toUpperCase()),
         actionRow('Matched ride', action.match?.pickup_label + ' → ' + action.match?.destination_label),
         actionRow('Pickup proximity', Number(action.match?.pickup_distance_km || 0).toFixed(2) + ' km'),
@@ -181,7 +181,7 @@
     const note = element('p', 'assistant-action-note',
       action.actionType === 'join_shared_ride'
         ? 'DRIVE will recheck route compatibility and seat availability when you confirm. The final shared fare is recalculated by the backend.'
-        : 'This is an estimate. DRIVE recalculates the fare when the request is created. No driver has accepted the request yet.');
+        : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. This is an estimate; no driver has accepted the request yet.');
     actionCard.appendChild(note);
 
     const actions = element('div', 'assistant-action-buttons');
