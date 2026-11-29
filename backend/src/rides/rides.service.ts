@@ -161,6 +161,7 @@ export class RidesService{
   }
   const orderedStops=[...stops].sort((a:any,b:any)=>Number(a.order)-Number(b.order));
   if(orderedStops.some((stop:any,index:number)=>Number(stop.order)!==index+1)
+    ||orderedStops.map((stop:any)=>String(stop.placeId)).join('|')!==ids.join('|')
     ||Math.abs(Number(quote.destination.lat)-Number(orderedStops[orderedStops.length-1].lat))>0.000001
     ||Math.abs(Number(quote.destination.lng)-Number(orderedStops[orderedStops.length-1].lng))>0.000001){
     throw new BadRequestException('The optimized Explore stop order changed. Please prepare the trip again.');
