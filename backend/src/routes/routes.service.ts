@@ -114,7 +114,7 @@ export class RoutesService {
     }
     const coordinates = points.map(point => String(point.lng) + ',' + String(point.lat)).join(';');
     const url = OSRM_BASE_URL + '/trip/v1/driving/' + coordinates
-      + '?roundtrip=false&source=first&destination=last&overview=full&geometries=geojson&steps=false';
+      + '?roundtrip=false&source=first&destination=any&overview=full&geometries=geojson&steps=false';
     try {
       const response = await this.fetchOsrm(url);
       if (!response.ok) throw new Error('OSRM trip service returned an error');
@@ -134,7 +134,6 @@ export class RoutesService {
         .map((item: any) => item.inputIndex);
       if (orderedInputIndices.length !== points.length
         || orderedInputIndices[0] !== 0
-        || orderedInputIndices[orderedInputIndices.length - 1] !== points.length - 1
         || new Set(orderedInputIndices).size !== points.length) {
         throw new Error('OSRM returned an invalid stop order');
       }
