@@ -379,7 +379,7 @@ export class AssistantService {
     if (dto.actionType === 'create_ride' || dto.actionType === 'create_multi_stop_ride') {
       if (!dto.ride) throw new BadRequestException('The ride confirmation details are missing.');
       const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto(dto.ride));
-      const freshQuote = ride.routeStopIds?.length
+      const freshQuote: any = ride.routeStopIds?.length
         ? await this.rides.estimateMultiStop(token, ride)
         : await this.rides.estimate(token, ride);
       const previousFare = Number(dto.quote?.estimatedFare);
