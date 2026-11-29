@@ -22,7 +22,7 @@ export class AssistantController {
     if (request.user.role !== 'passenger') {
       throw new ForbiddenException('DRIVE AI ride assistance is available to customer accounts.');
     }
-    return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages);
+    return this.assistant.chat(request.user.accessToken, dto.messages);
   }
 
   @Post('confirm')
