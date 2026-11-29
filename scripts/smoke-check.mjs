@@ -367,7 +367,7 @@ if(existsSync(assistantServicePath)){
     "@cf/openai/whisper",
     "isCurrentLocationIntent",
     "CURRENT GPS RULE",
-    "VERIFIED BROWSER GPS",
+    "BROWSER GPS PIN",
     "reverseGeocodeCurrentLocation",
     "currentLocationRequested",
     "pickupLat: currentPickup.lat",
