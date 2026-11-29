@@ -5,7 +5,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <title>Explore Bangladesh · DRIVE</title>
-  <link rel="stylesheet" href="css/drive.css">
+  <link rel="stylesheet" href="css/drive.css"><link rel="stylesheet" href="css/drive-ai-widget.css">
 </head>
 <body>
   <header class="topbar">
@@ -14,74 +14,7 @@
       <a href="index.html">Ride</a>
       <a href="vehicles.html">Rentals</a>
       <a class="active" href="explore.html">Explore</a>
-      <a href="assistant.html">DRIVE AI</a>
-      <a href="driver.html" id="exploreDriverNav">Drive with us</a>
-      <a href="dashboard.html">My trips</a>
-    </nav>
-    <div class="top-actions">
-      <a class="button button-outline button-small" href="assistant.html">✦ AI</a>
-      <a class="nav-login" href="login.html?next=explore.html" id="exploreLogin">Log in</a>
-      <a class="nav-login" href="dashboard.html" id="exploreAccount" hidden>My account</a>
-    </div>
-  </header>
-
-  <main class="page-shell explore-shell">
-    <p class="eyebrow" data-i18n="eyebrow">EXPLORE BANGLADESH</p>
-    <h1 class="page-title" data-i18n="title">Find somewhere worth going.</h1>
-    <p class="page-subtitle" data-i18n="subtitle">Discover historic landmarks, natural escapes, beaches and local experiences — then request a DRIVE ride to get there.</p>
-
-    <section class="card explore-filter-card">
-      <form id="exploreFilters" class="form-grid">
-        <div class="form-field">
-          <label for="exploreCity" data-i18n="city">City / destination</label>
-          <select id="exploreCity"><option value="All Bangladesh">All Bangladesh</option></select>
-        </div>
-        <div class="form-field">
-          <label for="exploreInterest" data-i18n="interest">Category</label>
-          <select id="exploreInterest"><option value="">All categories</option></select>
-        </div>
-        <div class="form-field">
-          <label for="placeSearch" data-i18n="searchPlaces">Search places</label>
-          <input id="placeSearch" type="search" placeholder="Search a place or area…">
-        </div>
-        <div class="form-field">
-          <label for="travelDate" data-i18n="travelDate">Travel date</label>
-          <input id="travelDate" type="date">
-        </div>
-        <div class="form-field">
-          <label for="transport" data-i18n="transport">Transport preference</label>
-          <select id="transport">
-            <option value="Car" data-i18n="car">Car</option>
-            <option value="Bike" data-i18n="bike">Bike</option>
-            <option value="Public Transport" data-i18n="publicTransport">Public Transport</option>
-            <option value="Walking" data-i18n="walking">Walking</option>
-          </select>
-        </div>
-        <div class="form-field">
-          <label for="exploreCurrency" data-i18n="touristCurrency">Display currency</label>
-          <select id="exploreCurrency"><option value="BDT">BDT</option></select>
-        </div>
-        <div class="form-field">
-          <label for="exploreLanguage" data-i18n="language">Language</label>
-          <select id="exploreLanguage">
-            <option value="en">English</option>
-            <option value="bn">বাংলা</option>
-          </select>
-        </div>
-        <div class="form-field full">
-          <p id="touristCurrencyNote" class="currency-note">Ride fares and payments are settled in BDT.</p>
-          <button class="button button-dark button-block" type="submit" data-i18n="findPlaces">Find places</button>
-        </div>
-      </form>
-    </section>
-
-    <section class="explore-partner-banner" id="driverPartnerPrompt">
-      <div>
-        <p class="eyebrow">DRIVE PARTNER PROGRAM</p>
-        <h2 id="driverPartnerTitle">Explore as a customer. Drive when you're ready.</h2>
-        <p id="driverPartnerPromptText">Already use DRIVE as a customer? Apply to become a driver with the same account. You can keep booking rides after approval.</p>
-      </div>
-      <a class="button button-outline" id="driverPartnerApply" href="driver.html">Apply to drive →</a>
+      
     </section>
 
     <div class="toolbar explore-section-heading">
@@ -149,7 +82,7 @@
     </div>
   </dialog>
 
-  <script src="js/api.js"></script>
+  <script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script>
   <script src="js/explore.js"></script>
 </body>
 </html>
