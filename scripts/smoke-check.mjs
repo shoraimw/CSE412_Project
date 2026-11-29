@@ -326,8 +326,6 @@ const assistantControllerPath=path.join(root,'backend','src','assistant','assist
 const assistantModulePath=path.join(root,'backend','src','assistant','assistant.module.ts');
 const aiMigrationPath=path.join(root,'supabase','migrations','20261129170000_drive_ai_assistant_phase1.sql');
 const aiSecurityMigrationPath=path.join(root,'supabase','migrations','20261129171500_drive_ai_private_rpc_wrappers.sql');
-const runtimeConfigPath=path.join(root,'backend','src','config','runtime-config.ts');
-const workerPath=path.join(root,'backend','src','worker.ts');
 if(!existsSync(assistantPagePath))failures.push('Missing DRIVE AI customer page.');
 if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.');
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
