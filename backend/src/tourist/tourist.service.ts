@@ -91,7 +91,7 @@ export class TouristService{
   }
   const {data:places,error:placesError}=await this.database.userClient(token)
    .from('tourist_places').select('id')
-   .in('id',ids).eq('city',input.city).eq('is_active',true);
+   .in('id',ids).ilike('city',input.city).eq('is_active',true);
   if(placesError)throw new ServiceUnavailableException('Selected Explore stops could not be verified.');
   if(!places||places.length!==ids.length)throw new BadRequestException('One or more Explore stops are no longer available.');
   const {data:plan,error}=await this.database.userClient(token).from('tourist_plans').insert({
