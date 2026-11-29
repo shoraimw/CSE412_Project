@@ -153,10 +153,10 @@ export class AssistantService {
     const quotaResult = Array.isArray(quota) ? quota[0] : quota;
     if (!quotaResult?.allowed) {
       if (quotaResult?.reason === 'daily_limit') {
-        throw new HttpException('You have reached today’s personal DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
+        throw new HttpException('You have reached your personal 24-hour DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
       }
       if (quotaResult?.reason === 'global_limit') {
-        throw new HttpException('DRIVE AI has reached today’s shared usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
+        throw new HttpException('DRIVE AI has reached its shared 24-hour usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
       }
       throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
     }
