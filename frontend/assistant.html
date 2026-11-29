@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="css/drive.css">
+  <link rel="stylesheet" href="css/drive.css"><link rel="stylesheet" href="css/drive-ai-widget.css">
 </head>
 <body class="assistant-page">
 <header class="topbar">
@@ -19,67 +19,7 @@
     <a href="index.html">Ride</a>
     <a href="vehicles.html">Rentals</a>
     <a href="explore.html">Explore</a>
-    <a class="active" href="assistant.html">DRIVE AI</a>
-  </nav>
-  <div class="top-actions">
-    <a class="nav-login" href="dashboard.html">My trips</a>
-    <a class="button button-dark button-small" href="profile.html">Account</a>
-  </div>
-</header>
-
-<main class="assistant-shell">
-  <section class="assistant-hero">
-    <p class="eyebrow">YOUR PERSONAL TRAVEL ASSISTANT</p>
-    <h1>Where would you like to go?</h1>
-    <p>Chat with DRIVE AI in Bangla, Banglish or English. Plan a ride, find a compatible shared trip, or discover somewhere new. Text chat is live; voice input is planned for the next phase.</p>
-    <div class="assistant-trust-line"><span class="assistant-pulse"></span> Connected to DRIVE fares, routes and Explore catalogue</div>
-  </section>
-
-  <section class="assistant-workspace">
-    <div class="assistant-chat-card">
-      <div class="assistant-chat-header">
-        <div class="assistant-brand-mark"><span>✦</span><div><strong>DRIVE AI</strong><small>Your journey, thoughtfully planned.</small></div></div>
-        <button class="button button-outline button-small" type="button" id="assistantNewChat">New chat</button>
-      </div>
-
-      <div class="assistant-messages" id="assistantMessages" role="log" aria-live="polite" aria-relevant="additions">
-        <article class="assistant-message assistant">
-          <span class="assistant-speaker">DRIVE AI</span>
-          <p>হ্যালো! আমি DRIVE AI। কোথায় যেতে চান? চাইলে আপনার জন্য Ride estimate, booking, shared ride match অথবা Explore-এর জায়গাও খুঁজে দিতে পারি।</p>
-        </article>
-      </div>
-      <section class="assistant-match-list" id="assistantMatchList" aria-live="polite" hidden></section>
-
-      <section class="assistant-action-card" id="assistantActionCard" aria-live="polite" hidden></section>
-
-      <div class="assistant-quick-prompts" aria-label="Suggested prompts">
-        <button type="button" data-prompt="আমার জন্য একটা Car ride book করতে সাহায্য করো।">Book a ride</button>
-        <button type="button" data-prompt="আমার রুটে কাছাকাছি কোনো shared ride আছে কি না খুঁজে দেখো।">Find shared ride</button>
-        <button type="button" data-prompt="ঢাকায় historical আর nature type ঘোরার জায়গা সাজেস্ট করো।">Explore places</button>
-        <button type="button" data-prompt="আমি pickup আর destination দিলে fare estimate করে দাও।">Estimate fare</button>
-      </div>
-
-      <form class="assistant-composer" id="assistantForm">
-        <label class="sr-only" for="assistantInput">Message DRIVE AI</label>
-        <textarea id="assistantInput" rows="1" maxlength="3000" placeholder="Ask DRIVE AI anything about your journey…" required></textarea>
-        <button class="button button-dark" id="assistantSend" type="submit"><span>Send</span><span aria-hidden="true">↑</span></button>
-      </form>
-      <p class="assistant-input-note" id="assistantStatus">Your ride request is created only after you review and confirm it.</p>
-    </div>
-
-    <aside class="assistant-side">
-      <div class="assistant-side-card">
-        <p class="eyebrow">WHAT I CAN DO</p>
-        <div class="assistant-capability"><span>↗</span><div><strong>Ride booking</strong><small>Pickup, destination, live fare estimate and request confirmation.</small></div></div>
-        <div class="assistant-capability"><span>⇄</span><div><strong>Shared rides</strong><small>Find similar routes with available seats and compatible vehicle types.</small></div></div>
-        <div class="assistant-capability"><span>⌖</span><div><strong>Explore</strong><small>Discover real places based on your interests.</small></div></div>
-        <div class="assistant-capability"><span>✦</span><div><strong>Bangla · Banglish · English</strong><small>Chat naturally in the language you prefer.</small></div></div>
-      </div>
-      <div class="assistant-safety-note">
-        <strong>You stay in control.</strong>
-        <p>DRIVE AI never sends a ride request or joins a shared trip without your explicit confirmation. Final fares and seat availability are checked again by the backend.</p>
-      </div>
-      <a class="assistant-back-link" href="index.html">← Back to regular booking</a>
+    
     </aside>
   </section>
 </main>
