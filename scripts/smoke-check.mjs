@@ -329,6 +329,9 @@ const aiSecurityMigrationPath=path.join(root,'supabase','migrations','2026112917
 if(!existsSync(assistantPagePath))failures.push('Missing DRIVE AI customer page.');
 if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.');
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
+const assistantDtoPath=path.join(root,'backend','src','assistant','assistant.dto.ts');
+if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('@MaxLength(7000000)'))failures.push('DRIVE AI voice DTO must accept bounded three-minute audio payloads.');
+if(!existsSync(assistantServicePath)||!readFileSync(assistantServicePath,'utf8').includes('audio.length > 7000000'))failures.push('DRIVE AI voice service must validate the expanded audio payload limit.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
 if(!existsSync(assistantControllerPath)||!['passenger','driver','vehicle_owner'].every(role=>readFileSync(assistantControllerPath,'utf8').includes("'"+role+"'")))failures.push('DRIVE AI must allow Passenger, Driver and Vehicle Owner accounts.');
 if(existsSync(assistantControllerPath)&&readFileSync(assistantControllerPath,'utf8').includes("request.user.role !== 'passenger'"))failures.push('DRIVE AI must not restrict the assistant to Passenger-only accounts.');
@@ -357,7 +360,7 @@ if(existsSync(assistantScriptPath)){
   for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","quote: pendingAction.quote","result.quoteChanged","Confirm ride request","Confirm shared ride"]){
     if(!assistantScript.includes(token))failures.push('DRIVE AI UI is missing '+token+'.');
   }
-  for(const token of ["driveRequest('/assistant/voice'","MediaRecorder","speechSynthesis","showSignInPrompt"]){
+  for(const token of ["driveRequest('/assistant/voice'","MediaRecorder","speechSynthesis","showSignInPrompt","audioBitsPerSecond: 32000","setTimeout(stopVoiceRecording, 180000)","5 * 1024 * 1024"]){
     if(!assistantScript.includes(token))failures.push('DRIVE AI voice and account handling is missing '+token+'.');
   }
 }
@@ -370,7 +373,7 @@ if(!existsSync(workerRuntimePath))failures.push('Cloudflare Worker runtime is mi
 else{
   const workerRuntime=readFileSync(workerRuntimePath,'utf8');
   if(!workerRuntime.includes("microphone=(self)"))failures.push('DRIVE AI voice must be allowed by the microphone Permissions-Policy.');
-  if(!workerRuntime.includes("express.json({ limit: '2mb' })"))failures.push('Worker JSON body limit must allow bounded base64 voice recordings.');
+  if(!workerRuntime.includes("express.json({ limit: '8mb' })"))failures.push('Worker JSON body limit must allow three-minute base64 voice recordings.');
   if(!workerRuntime.includes("bodyParser: false"))failures.push('Worker must disable the default small body parser before installing the bounded parser.');
 }
 const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
@@ -421,6 +424,14 @@ else{
   const aiMultiRoleMigration=readFileSync(aiMultiRoleMigrationPath,'utf8');
   for(const token of ['vehicle_owner','drive_nearby_ride_requests','q.passenger_id <> v_driver','drive_prevent_self_claim','old.passenger_id = (select auth.uid())']){
     if(!aiMultiRoleMigration.includes(token))failures.push('Multi-role and self-accept migration is missing '+token+'.');
+  }
+}
+const aiThreeMinuteQuotaMigrationPath=path.join(root,'supabase','migrations','20261129200000_drive_ai_multirole_quota_and_voice_3m.sql');
+if(!existsSync(aiThreeMinuteQuotaMigrationPath))failures.push('Missing three-minute voice and multi-role DRIVE AI quota migration.');
+else{
+  const aiThreeMinuteQuotaMigration=readFileSync(aiThreeMinuteQuotaMigrationPath,'utf8');
+  for(const token of ["'passenger', 'driver', 'vehicle_owner'","drive-ai-global-24h","globalDailyLimit", "200"]){
+    if(!aiThreeMinuteQuotaMigration.includes(token))failures.push('DRIVE AI multi-role quota migration is missing '+token+'.');
   }
 }
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
