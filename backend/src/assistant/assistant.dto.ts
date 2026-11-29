@@ -1,7 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize, ArrayMinSize, IsArray, IsIn, IsOptional, IsString,
-  IsUUID, MaxLength, ValidateNested,
+  IsUUID, IsObject, MaxLength, ValidateNested,
 } from 'class-validator';
 import { CreateRideDto } from '../rides/rides.dto';
 
@@ -52,4 +52,8 @@ export class AssistantConfirmDto {
   @ValidateNested()
   @Type(() => AssistantSharedJoinDto)
   sharedRide?: AssistantSharedJoinDto;
+
+  @IsOptional()
+  @IsObject()
+  quote?: Record<string, unknown>;
 }
