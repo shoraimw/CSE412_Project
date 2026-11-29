@@ -170,7 +170,7 @@ export class AssistantService {
     }
     const audio = String(dto.audioBase64 || '').trim();
     if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
-      throw new BadRequestException('Please record a shorter voice message and try again.');
+      throw new BadRequestException('Please record an audio message up to 3 minutes long and try again.');
     }
 
     let transcription: any;
