@@ -280,6 +280,7 @@ export class AssistantService {
       const hasBengaliScript = /[\u0980-\u09FF]/.test(transcriptText);
       const hasDevanagariScript = /[\u0900-\u097F]/.test(transcriptText);
       const hasArabicScript = /[\u0600-\u06FF]/.test(transcriptText);
+      const hasArabicPhraseMarkers = /(?:كيف حالك|أهلا وسهلا|اهلا وسهلا|أهلاً وسهلاً|مرحبا|شكرا|السلام عليكم)/i.test(transcriptText);
       const devanagariBanglaMarkers = [
         /आमार|अमार|आमी|आमि/i,
         /बाशा|बारी|बाड़ी/i,
@@ -302,7 +303,7 @@ export class AssistantService {
       const likelyBanglish = /\b(?:en|hi)\b/.test(detectedLanguage) && romanBanglaCount >= 2;
       const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish
         ? 'bn'
-        : hasArabicScript && !['ar', 'ur', 'fa'].includes(detectedLanguage)
+        : hasArabicScript && (detectedLanguage !== 'ar' && (!['ur', 'fa'].includes(detectedLanguage) || hasArabicPhraseMarkers))
           ? 'ar'
           : null;
 
