@@ -441,23 +441,25 @@ export class AssistantService {
         if (Number.isFinite(Number(currentLocation.accuracy)) && Number(currentLocation.accuracy) > 1000) {
           locationContext = 'CURRENT GPS TOO IMPRECISE: The browser returned a GPS accuracy radius greater than 1 km. Do not use this as a ride pickup or guess a street address. Ask the customer to tap “Use my location” again outdoors or select a pickup pin on the map.';
         } else {
+          let pickupPin: { lat: number; lng: number; label: string };
           try {
             const resolved = await this.rides.reverseGeocodeCurrentLocation(
               Number(currentLocation.lat), Number(currentLocation.lng), currentLocation.accuracy,
             );
-            currentPickup = { lat: resolved.lat, lng: resolved.lng, label: resolved.label };
+            pickupPin = { lat: resolved.lat, lng: resolved.lng, label: resolved.label };
           } catch (error) {
             console.warn('DRIVE AI browser GPS could not be reverse-geocoded; using the browser-provided map pin:', error);
-            currentPickup = {
+            pickupPin = {
               lat: Number(currentLocation.lat),
               lng: Number(currentLocation.lng),
               label: 'Current GPS location',
             };
           }
+          currentPickup = pickupPin;
           locationContext = [
             'BROWSER GPS PIN: The customer explicitly asked DRIVE to detect/use their current location, and the browser supplied a live GPS pin.',
-            'Reverse-geocoded pickup label: ' + currentPickup.label,
-            'GPS coordinates (for backend ride tools only): ' + currentPickup.lat + ', ' + currentPickup.lng,
+            'Reverse-geocoded pickup label: ' + pickupPin.label,
+            'GPS coordinates (for backend ride tools only): ' + pickupPin.lat + ', ' + pickupPin.lng,
             'GPS accuracy: ' + (Number.isFinite(Number(currentLocation.accuracy)) ? Math.round(Number(currentLocation.accuracy)) + ' metres' : 'not reported'),
             'Use this browser-provided GPS pin as the customer pickup for this request and follow-up turns unless the customer later supplies a different explicit pickup address.',
             'Do not ask for a home address or landmark. Do not show the raw coordinates to the customer. Include the exact pickupLat and pickupLng in ride tools.',
