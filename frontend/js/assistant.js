@@ -368,7 +368,7 @@
     }
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(String(text || ''));
-    const isBangla = /[\\u0980-\\u09FF]/.test(String(text || '')) || voiceLanguage.value === 'bn-BD';
+    const isBangla = /[\u0980-\u09FF]/.test(String(text || '')) || voiceLanguage.value === 'bn-BD';
     utterance.lang = isBangla ? 'bn-BD' : 'en-US';
     const voices = window.speechSynthesis.getVoices();
     const preferred = voices.find(voice => isBangla && /^bn(-|_)/i.test(voice.lang))
