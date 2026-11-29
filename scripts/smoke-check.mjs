@@ -339,7 +339,11 @@ if(existsSync(assistantServicePath)){
     if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
   }
   if(aiService.includes("name: 'create_ride'"))failures.push('The model must not have a direct ride-creation tool; booking requires a customer confirmation click.');
+  if(!aiService.includes("required: ['pickupAddress', 'destinationAddress', 'vehicleType']"))failures.push('AI booking must default to a private one-seat ride instead of asking unnecessary safety/sharing questions.');
+  if(!aiService.includes('applySavedSafetyPreference')||!aiService.includes('Shared rides are unavailable while your Women Safety preference is enabled'))failures.push('DRIVE AI must respect saved Women Safety settings and prevent unsafe shared-ride matching.');
 }
+const ridesServicePath=path.join(root,'backend','src','rides','rides.service.ts');
+if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('rows[0].display_name'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
 if(existsSync(assistantScriptPath)){
   const assistantScript=readFileSync(assistantScriptPath,'utf8');
   for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","Confirm ride request","Confirm shared ride"]){
@@ -347,6 +351,8 @@ if(existsSync(assistantScriptPath)){
   }
 }
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantForm"'))failures.push('DRIVE AI page must expose the text chat composer.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('voice input is planned for the next phase'))failures.push('DRIVE AI must clearly distinguish live text chat from planned voice support.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('action.quote?.pickupLabel'))failures.push('Ride confirmation must show the geocoded pickup and destination labels.');
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('Homepage must link to DRIVE AI.');
 if(!existsSync(path.join(frontend,'js','auth.js'))||!readFileSync(path.join(frontend,'js','auth.js'),'utf8').includes('|assistant|'))failures.push('Login redirect must allow returning to the DRIVE AI page.');
 if(!existsSync(aiMigrationPath))failures.push('Missing DRIVE AI quota and shared-route matching migration.');
