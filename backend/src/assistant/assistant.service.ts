@@ -261,6 +261,7 @@ export class AssistantService {
       ...(language && language !== 'auto' ? { language } : {}),
       vad_filter: true,
       condition_on_previous_text: false,
+      no_speech_threshold: 0.8,
       initial_prompt: 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.',
     });
 
@@ -341,7 +342,7 @@ export class AssistantService {
 
     const transcript = transcriptText.slice(0, 3000);
     if (!transcript) {
-      throw new BadRequestException('I could not hear clear speech. Please try again or type your message.');
+      throw new BadRequestException('I could not detect clear speech. Keep your phone closer, speak naturally, reduce background noise, and try again—or type your message.');
     }
 
     const messages: AssistantMessageDto[] = [
