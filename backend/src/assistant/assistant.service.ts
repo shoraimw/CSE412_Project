@@ -326,7 +326,13 @@ export class AssistantService {
         const fareChanged = Math.abs(Number(freshQuote.estimatedFare) - previousFare) > fareTolerance;
         const routeChanged = Math.abs(Number(freshQuote.estimatedDistanceKm) - previousDistance) > 0.5
           || Math.abs(Number(freshQuote.estimatedDurationMinutes) - previousDuration) > 5;
-        if (fareChanged || routeChanged) {
+        const previousPickupLabel = String(dto.quote?.pickupLabel || '').trim().toLowerCase();
+        const previousDestinationLabel = String(dto.quote?.destinationLabel || '').trim().toLowerCase();
+        const currentPickupLabel = String(freshQuote.pickup?.label || '').trim().toLowerCase();
+        const currentDestinationLabel = String(freshQuote.destination?.label || '').trim().toLowerCase();
+        const locationChanged = (!!previousPickupLabel && !!currentPickupLabel && previousPickupLabel !== currentPickupLabel)
+          || (!!previousDestinationLabel && !!currentDestinationLabel && previousDestinationLabel !== currentDestinationLabel);
+        if (fareChanged || routeChanged || locationChanged) {
           return {
             ok: false,
             quoteChanged: true,
@@ -339,7 +345,14 @@ export class AssistantService {
           };
         }
       }
-      const result = await this.rides.create(userId, token, ride, freshQuote);
+      const confirmedRide: CreateRideDto = {
+        ...ride,
+        pickupLat: Number(freshQuote.pickup.lat),
+        pickupLng: Number(freshQuote.pickup.lng),
+        destinationLat: Number(freshQuote.destination.lat),
+        destinationLng: Number(freshQuote.destination.lng),
+      };
+      const result = await this.rides.create(userId, token, confirmedRide, freshQuote);
       return {
         ok: true,
         actionType: dto.actionType,
