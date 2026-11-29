@@ -6,7 +6,7 @@ import { RidesService } from '../rides/rides.service';
 import { CreateRideDto } from '../rides/rides.dto';
 import { TouristService } from '../tourist/tourist.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
-import { AssistantConfirmDto, AssistantMessageDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
+import { AssistantConfirmDto, AssistantCurrentLocationDto, AssistantMessageDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
 
 type VehicleType = 'car' | 'bike' | 'cng';
 type ToolCall = {
@@ -41,7 +41,8 @@ You can understand and reply in Bangla, Banglish (Bangla written with Latin lett
 IMPORTANT SAFETY AND ACTION RULES:
 - Never invent a fare, route distance, ETA, driver, nearby passenger, place, or availability. Use the provided DRIVE tools for live platform data.
 - Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
-- LOCATION-FIRST RULE: When a customer gives a home address, current location, pickup, drop-off, road, area, building, or landmark in any supported language, resolve it with search_locations before asking them for more details. Do not ignore an address and do not reply with a generic "Where would you like to go?" after the customer has already supplied a location.
+- LOCATION-FIRST RULE: When a customer gives a home address, current location, pickup, drop-off, road, area, building, or landmark in any supported language, resolve it with search_locations before asking them for more details.
+- CURRENT GPS RULE: If the customer says detect/find/use my current location, from here, near me, or equivalent, use the browser GPS metadata supplied with this request as the pickup. If GPS metadata is missing, ask them to tap the visible “Use my location” button and grant browser permission; never ask them to type a full address or landmark just to detect their device location. Never invent GPS coordinates. Do not ignore an address and do not reply with a generic "Where would you like to go?" after the customer has already supplied a location.
 - If the customer says "my home", "my address", "I live here", or equivalent Bangla/Banglish wording, treat that location as their proposed pickup. Preserve house/flat/road numbers from the original words. Use the map candidates returned by search_locations; never invent coordinates or a more precise building.
 - If a map result is area-level, say it is an approximate area match and ask the customer to confirm the area or select a nearby landmark/map pin. Do not claim that an area centroid is their exact home. If a building-level result is returned, show its exact returned label and ask for confirmation when needed.
 - If the customer has provided only a pickup, acknowledge it and ask for the destination. Do not ask them to repeat the pickup address. Ask only for the next missing detail.
@@ -255,24 +256,42 @@ export class AssistantService {
 
     let transcription: any;
     const requestedLanguage = String(dto.language || 'auto').toLowerCase();
-    const runWhisper = (language?: string) => runtime.ai!.run('@cf/openai/whisper-large-v3-turbo', {
+    const whisperPrompt = 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.';
+    const runWhisper = (language?: string, withContext = true, model = '@cf/openai/whisper-large-v3-turbo') => runtime.ai!.run(model, {
       audio,
       task: 'transcribe',
       ...(language && language !== 'auto' ? { language } : {}),
-      vad_filter: true,
-      condition_on_previous_text: false,
-      no_speech_threshold: 0.8,
-      initial_prompt: 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.',
+      ...(withContext ? { condition_on_previous_text: false, initial_prompt: whisperPrompt } : {}),
     });
 
     try {
       transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
-    } catch (error) {
-      console.error('DRIVE AI voice transcription failed:', error);
-      throw new ServiceUnavailableException('Your voice message could not be transcribed. Please try again or type your message.');
+    } catch (primaryError) {
+      console.warn('DRIVE AI primary Whisper request failed; retrying with the minimal model input:', primaryError);
+      try {
+        transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
+      } catch (minimalError) {
+        console.warn('DRIVE AI minimal Whisper retry failed; trying the standard Whisper model:', minimalError);
+        try {
+          transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
+        } catch (fallbackError) {
+          console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
+          throw new ServiceUnavailableException('Voice transcription is temporarily unavailable. Please try recording again, or use the message box.');
+        }
+      }
     }
 
     let transcriptText = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
+    if (!transcriptText) {
+      console.warn('DRIVE AI Whisper returned an empty transcript; retrying once without optional decoding settings.');
+      try {
+        const retry: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
+        const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
+        if (retryText) transcription = retry, transcriptText = retryText;
+      } catch (retryError) {
+        console.warn('DRIVE AI empty-transcript retry failed:', retryError);
+      }
+    }
     let detectedLanguage = requestedLanguage !== 'auto'
       ? requestedLanguage
       : String(transcription?.transcription_info?.language || transcription?.language || 'auto').toLowerCase().split('-')[0];
@@ -349,7 +368,7 @@ export class AssistantService {
       ...((dto.messages || []).slice(-11)),
       { role: 'user', content: transcript },
     ];
-    const result = await this.chat(userId, token, messages, true, detectedLanguage);
+    const result = await this.chat(userId, token, messages, true, detectedLanguage, dto.currentLocation);
     return {
       ...result,
       transcript,
@@ -357,7 +376,7 @@ export class AssistantService {
     };
   }
 
-  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto') {
+  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto', currentLocation?: AssistantCurrentLocationDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
@@ -396,7 +415,45 @@ export class AssistantService {
 
     let locationContext = '';
     let locationSearchHasMatches = false;
-    if (this.isLocationStatement(locationSourceMessage)) {
+    const currentLocationIntentIndexes = messages
+      .map((message, index) => message.role === 'user' && this.isCurrentLocationIntent(message.content) ? index : -1)
+      .filter(index => index >= 0);
+    const explicitLocationIndexes = messages
+      .map((message, index) => message.role === 'user' && this.isLocationStatement(message.content)
+        && !this.isCurrentLocationIntent(message.content) ? index : -1)
+      .filter(index => index >= 0);
+    const currentLocationRequested = currentLocationIntentIndexes.length > 0
+      && currentLocationIntentIndexes[currentLocationIntentIndexes.length - 1] >= (explicitLocationIndexes[explicitLocationIndexes.length - 1] ?? -1);
+    let currentPickup: { lat: number; lng: number; label: string } | null = null;
+
+    if (currentLocationRequested) {
+      locationSearchHasMatches = true;
+      if (currentLocation) {
+        try {
+          const resolved = await this.rides.reverseGeocodeCurrentLocation(
+            Number(currentLocation.lat), Number(currentLocation.lng), currentLocation.accuracy,
+          );
+          currentPickup = { lat: resolved.lat, lng: resolved.lng, label: resolved.label };
+        } catch (error) {
+          console.warn('DRIVE AI browser GPS could not be reverse-geocoded; using the verified map pin:', error);
+          currentPickup = {
+            lat: Number(currentLocation.lat),
+            lng: Number(currentLocation.lng),
+            label: 'Current GPS location',
+          };
+        }
+        locationContext = [
+          'VERIFIED BROWSER GPS: The customer explicitly asked DRIVE to detect/use their current location, and the browser supplied a live GPS pin.',
+          'Reverse-geocoded pickup label: ' + currentPickup.label,
+          'GPS coordinates (for backend ride tools only): ' + currentPickup.lat + ', ' + currentPickup.lng,
+          'GPS accuracy: ' + (Number.isFinite(Number(currentLocation.accuracy)) ? Math.round(Number(currentLocation.accuracy)) + ' metres' : 'not reported'),
+          'Use this verified GPS pin as the customer pickup for this request and follow-up turns unless the customer later supplies a different explicit pickup address.',
+          'Do not ask for a home address or landmark. Do not show the raw coordinates to the customer. Include the exact pickupLat and pickupLng in ride tools.',
+        ].join('\n');
+      } else {
+        locationContext = 'CURRENT LOCATION REQUEST: The customer asked DRIVE to detect their current location, but the browser has not supplied GPS coordinates. Do not guess or geocode the whole sentence. Do not ask for a full address or landmark. Ask the customer to tap the visible “Use my location” button and allow browser location permission; then continue with their existing destination request.';
+      }
+    } else if (this.isLocationStatement(locationSourceMessage)) {
       try {
         const locations = await this.rides.searchLocations(locationSourceMessage);
         locationSearchHasMatches = locations.length > 0;
@@ -502,7 +559,11 @@ export class AssistantService {
         }
 
         try {
-          const result = await this.executeTool(name, args, userId, token);
+          const rideTools = ['estimate_ride', 'find_shared_ride_matches', 'prepare_ride_confirmation', 'prepare_multi_stop_ride'];
+          const toolArgs = currentPickup && rideTools.includes(name)
+            ? { ...args, pickupAddress: currentPickup.label, pickupLat: currentPickup.lat, pickupLng: currentPickup.lng }
+            : args;
+          const result = await this.executeTool(name, toolArgs, userId, token);
           modelMessages.push({
             role: 'tool',
             tool_call_id: call.id,
@@ -946,6 +1007,14 @@ export class AssistantService {
         ? 'Multi-stop Explore itinerary prepared with DRIVE AI after customer review.'
         : 'Prepared with DRIVE AI after customer review.',
     };
+  }
+
+  private isCurrentLocationIntent(value: string): boolean {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|\bmy\s+(?:current\s+)?location\b|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
+      || /(?:আমার\s*(?:বর্তমান\s*)?(?:লোকেশন|অবস্থান)|লোকেশন\s*ডিটেক্ট|এখান\s*থেকে|আমি\s*এখন\s*কোথায়|আমার\s*জিপিএস)/i.test(text)
+      || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text);
   }
 
   private isLocationStatement(value: string): boolean {
