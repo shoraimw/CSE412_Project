@@ -341,12 +341,14 @@ if(existsSync(assistantServicePath)){
   if(aiService.includes("name: 'create_ride'"))failures.push('The model must not have a direct ride-creation tool; booking requires a customer confirmation click.');
   if(!aiService.includes("required: ['pickupAddress', 'destinationAddress', 'vehicleType']"))failures.push('AI booking must default to a private one-seat ride instead of asking unnecessary safety/sharing questions.');
   if(!aiService.includes('applySavedSafetyPreference')||!aiService.includes('Shared rides are unavailable while your Women Safety preference is enabled'))failures.push('DRIVE AI must respect saved Women Safety settings and prevent unsafe shared-ride matching.');
+  if(!aiService.includes('quoteChanged')||!aiService.includes('this.rides.create(userId, token, ride, freshQuote)'))failures.push('AI ride booking must require renewed confirmation if the live fare or route changes.');
 }
 const ridesServicePath=path.join(root,'backend','src','rides','rides.service.ts');
 if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('rows[0].display_name'))failures.push('AI fare estimates must return the resolved pickup and destination place labels for customer review.');
+if(!existsSync(ridesServicePath)||!readFileSync(ridesServicePath,'utf8').includes('trustedEstimateValid'))failures.push('AI-confirmed fare quotes must be preserved when the ride request is created.');
 if(existsSync(assistantScriptPath)){
   const assistantScript=readFileSync(assistantScriptPath,'utf8');
-  for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","Confirm ride request","Confirm shared ride"]){
+  for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","quote: pendingAction.quote","result.quoteChanged","Confirm ride request","Confirm shared ride"]){
     if(!assistantScript.includes(token))failures.push('DRIVE AI UI is missing '+token+'.');
   }
 }
