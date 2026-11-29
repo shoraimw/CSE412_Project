@@ -1,6 +1,5 @@
 import {
-  BadRequestException, Inject, Injectable, ServiceUnavailableException,
-  TooManyRequestsException,
+  BadRequestException, HttpException, HttpStatus, Inject, Injectable, ServiceUnavailableException,
 } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { RidesService } from '../rides/rides.service';
@@ -170,9 +169,9 @@ export class AssistantService {
     const quotaResult = Array.isArray(quota) ? quota[0] : quota;
     if (!quotaResult?.allowed) {
       if (quotaResult?.reason === 'daily_limit') {
-        throw new TooManyRequestsException('You have reached today’s DRIVE AI limit. You can still book directly from the Ride page.');
+        throw new HttpException('You have reached today’s DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
       }
-      throw new TooManyRequestsException('You are sending messages too quickly. Please wait a moment and try again.');
+      throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
     const modelMessages: ModelMessage[] = [
