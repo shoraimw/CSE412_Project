@@ -432,6 +432,35 @@
     }
   }
 
+  function discardVoiceRecording() {
+    if (recording && mediaRecorder && mediaRecorder.state !== 'inactive') {
+      recording = false;
+      if (recordingTimeout) {
+        clearTimeout(recordingTimeout);
+        recordingTimeout = null;
+      }
+      mediaRecorder.onstop = () => {
+        mediaStream?.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+        mediaRecorder = null;
+        recordingChunks = [];
+        if (micButton) {
+          micButton.classList.remove('recording');
+          micButton.textContent = '🎙';
+          micButton.disabled = Boolean(pendingAction);
+          micButton.setAttribute('aria-label', 'Record a voice message');
+        }
+        input.disabled = Boolean(pendingAction);
+        sendButton.disabled = Boolean(pendingAction);
+        status.textContent = 'Voice recording discarded because the chat was closed.';
+      };
+      mediaRecorder.stop();
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
+
+  window.addEventListener('drive-ai-widget-close', discardVoiceRecording);
+
   async function startVoiceRecording() {
     if (sending || pendingAction || recording) return;
     if (!hasActiveSession()) {
