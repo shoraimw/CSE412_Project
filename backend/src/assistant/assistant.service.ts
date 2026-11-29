@@ -878,7 +878,7 @@ export class AssistantService {
   private isLocationStatement(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /(?:my\s+(?:home|house|address|pickup|current location)|i\s+(?:live|stay)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\\s+(?:basha|bari|thikana)|\b(?:basha|bari)\\s+hocche|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা)|আমি থাকি|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
+    return /(?:my\s+(?:home|house|address|pickup|current location|location)|i\s+(?:live|stay)\s+(?:at|in)|i(?:'m| am)\s+(?:at|in)|home address|pickup location|my location|address is|\b(?:amar|amr)\s+(?:basha|bari|thikana|location)|\b(?:basha|bari)\s+hocche|\bami\s+(?:achi|thaki)\b|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা|লোকেশন)|আমি\s*(?:থাকি|আছি)|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
       || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon)\b/i.test(text);
   }
 
