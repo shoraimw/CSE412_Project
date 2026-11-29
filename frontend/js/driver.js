@@ -304,7 +304,9 @@
       ?'<div class="message error">Could not load ride requests: '+driveEscape(requestResult.error.message)+' — tap Refresh to try again.</div>'
       :requests.length?requests.map(ride=>{
       const requestId=ride.requestId||ride.id;
-      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||ride.pickup_label||'Pickup')+' → '+driveEscape(ride.destinationAddress||ride.destination_label||'Destination')+'</strong><small>'+driveEscape(ride.vehicleType||ride.requested_vehicle)+' · '+driveMoney(ride.estimatedFare||ride.estimated_fare)+' · '+driveDate(ride.createdAt||ride.created_at)+'</small></div><div class="row-actions"><button class="button-mini dark" data-claim="'+driveEscape(requestId)+'">Accept ride</button><button class="button-mini" data-pass="'+driveEscape(requestId)+'">Pass</button></div></div>';
+      const stops=Array.isArray(ride.routeStops)?ride.routeStops:[];
+      const stopSummary=stops.length?' · Stops: '+stops.map(stop=>driveEscape(stop.name||'Stop')).join(' → '):'';
+      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||ride.pickup_label||'Pickup')+' → '+driveEscape(ride.destinationAddress||ride.destination_label||'Destination')+'</strong><small>'+driveEscape(ride.vehicleType||ride.requested_vehicle)+' · '+driveMoney(ride.estimatedFare||ride.estimated_fare)+' · '+driveDate(ride.createdAt||ride.created_at)+stopSummary+'</small></div><div class="row-actions"><button class="button-mini dark" data-claim="'+driveEscape(requestId)+'">Accept ride</button><button class="button-mini" data-pass="'+driveEscape(requestId)+'">Pass</button></div></div>';
     }).join(''):'<div class="empty-state">No matching requests right now. Stay online; this list refreshes automatically. The Accept ride button will appear when a matching request arrives.</div>';
     $('openRequests').querySelectorAll('[data-pass]').forEach(button=>button.addEventListener('click',async()=>{
       button.disabled=true;
@@ -344,7 +346,9 @@
         }
         return '<div class="message warning">Cash due from '+passenger+': '+amount+'. Waiting for the passenger to confirm that cash was handed over.</div>';
       }).join('');
-      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||'Pickup')+' → '+driveEscape(ride.destinationAddress||'Destination')+'</strong><small>'+driveDate(ride.createdAt)+' · '+fareText+'</small><span class="pill '+stateClass(status)+'">'+driveEscape(status.replaceAll('_',' '))+'</span>'+fareState+cashDue+cancellationNotice+'</div><div class="row-actions">'+statusAction+chatAction+cancelAction+'</div></div>';
+      const stops=Array.isArray(ride.routeStops)?ride.routeStops:[];
+      const stopSummary=stops.length?'<small class="muted">Stops: '+stops.map(stop=>driveEscape(stop.name||'Stop')).join(' → ')+'</small>':'';
+      return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||'Pickup')+' → '+driveEscape(ride.destinationAddress||'Destination')+'</strong><small>'+driveDate(ride.createdAt)+' · '+fareText+'</small>'+stopSummary+'<span class="pill '+stateClass(status)+'">'+driveEscape(status.replaceAll('_',' '))+'</span>'+fareState+cashDue+cancellationNotice+'</div><div class="row-actions">'+statusAction+chatAction+cancelAction+'</div></div>';
     }).join(''):'<div class="empty-state">Accepted trips will appear here.</div>';
 
     $('openRequests').querySelectorAll('[data-claim]').forEach(button=>button.addEventListener('click',async()=>{
