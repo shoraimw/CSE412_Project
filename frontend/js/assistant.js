@@ -15,6 +15,7 @@
   const matchList = $('assistantMatchList');
   const micButton = $('assistantMic');
   const voiceLanguage = $('assistantVoiceLanguage');
+  const voiceStopButton = $('assistantVoiceStop');
   let history = [];
   let pendingAction = null;
   let sending = false;
@@ -55,6 +56,19 @@
       try { window.speechSynthesis.speak(utterance); }
       catch { resolve(); }
     });
+  }
+
+  function updateVoiceModeUI() {
+    if (voiceStopButton) voiceStopButton.hidden = !voiceModeEnabled;
+    if (micButton) micButton.title = voiceModeEnabled ? 'Record or stop the current voice message' : 'Start voice conversation';
+  }
+
+  function stopVoiceMode() {
+    voiceModeEnabled = false;
+    window.speechSynthesis?.cancel();
+    if (recording) stopVoiceRecording();
+    updateVoiceModeUI();
+    status.textContent = 'Voice mode stopped. You can continue typing.';
   }
 
   function scheduleVoiceRestart() {
@@ -396,7 +410,10 @@
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
       if (micButton) micButton.disabled = Boolean(pendingAction);
-      if (!pendingAction) input.focus();
+      if (!pendingAction) {
+        if (voiceModeEnabled) scheduleVoiceRestart();
+        else input.focus();
+      }
     }
   }
 
@@ -415,6 +432,7 @@
       input.disabled = false;
       sendButton.disabled = false;
       if (micButton) micButton.disabled = false;
+      if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
     if (blob.size > 1050000) {
@@ -423,6 +441,7 @@
       input.disabled = false;
       sendButton.disabled = false;
       if (micButton) micButton.disabled = false;
+      if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
 
@@ -493,6 +512,8 @@
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
       status.textContent = 'Voice recording is not supported in this browser. You can still type your message.';
       status.className = 'assistant-input-note error';
+      voiceModeEnabled = false;
+      updateVoiceModeUI();
       return;
     }
     try {
@@ -547,6 +568,7 @@
       input.disabled = false;
       sendButton.disabled = false;
       voiceModeEnabled = false;
+      updateVoiceModeUI();
       if (micButton) {
         micButton.disabled = false;
         micButton.classList.remove('recording');
@@ -563,15 +585,15 @@
 
   micButton?.addEventListener('click', () => {
     if (recording) {
-      voiceModeEnabled = false;
-      window.speechSynthesis?.cancel();
       stopVoiceRecording();
-      status.textContent = 'Voice mode stopped.';
+      status.textContent = 'Sending your voice message…';
     } else {
       voiceModeEnabled = true;
+      updateVoiceModeUI();
       void startVoiceRecording();
     }
   });
+  voiceStopButton?.addEventListener('click', stopVoiceMode);
 
   input.addEventListener('input', () => {
     input.style.height = 'auto';
@@ -610,6 +632,7 @@
       micButton.textContent = '🎙';
     }
     input.focus();
+    if (voiceModeEnabled) scheduleVoiceRestart();
   });
 
 })();
