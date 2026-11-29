@@ -331,6 +331,7 @@ if(!existsSync(assistantScriptPath))failures.push('Missing DRIVE AI chat client.
 if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI backend orchestration service.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
 if(!existsSync(assistantControllerPath)||!['passenger','driver','vehicle_owner'].every(role=>readFileSync(assistantControllerPath,'utf8').includes("'"+role+"'")))failures.push('DRIVE AI must allow Passenger, Driver and Vehicle Owner accounts.');
+if(existsSync(assistantControllerPath)&&readFileSync(assistantControllerPath,'utf8').includes("request.user.role !== 'passenger'"))failures.push('DRIVE AI must not restrict the assistant to Passenger-only accounts.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@Post('voice')"))failures.push('DRIVE AI must expose the authenticated multilingual voice endpoint.');
 if(!existsSync(assistantModulePath)||!readFileSync(assistantModulePath,'utf8').includes('RidesModule, TouristModule'))failures.push('DRIVE AI must reuse the existing ride and Explore modules.');
 if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?: DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
@@ -364,8 +365,16 @@ if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('
 const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
 const aiWidgetCssPath=path.join(frontend,'css','drive-ai-widget.css');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Need help?'))failures.push('The floating DRIVE AI robot launcher is missing.');
+if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('drive-ai-widget-close'))failures.push('The floating assistant must stop voice capture when the panel closes.');
 if(!existsSync(aiWidgetCssPath)||!readFileSync(aiWidgetCssPath,'utf8').includes('.drive-ai-robot'))failures.push('The floating DRIVE AI robot styling is missing.');
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('js/drive-ai-widget.js'))failures.push('The homepage must load the floating DRIVE AI widget.');
+const driveAiWidgetPages=['index.html','dashboard.html','driver.html','owner.html','vehicles.html','explore.html','profile.html','notifications.html','login.html','register.html','forgot-password.html','reset-password.html','shared-trip.html','payment-result.html'];
+for(const pageName of driveAiWidgetPages){
+  const pagePath=path.join(frontend,pageName);
+  if(!existsSync(pagePath)||!readFileSync(pagePath,'utf8').includes('js/drive-ai-widget.js'))failures.push('Floating DRIVE AI is missing from '+pageName+'.');
+  if(!existsSync(pagePath)||!readFileSync(pagePath,'utf8').includes('css/drive-ai-widget.css'))failures.push('Floating DRIVE AI styles are missing from '+pageName+'.');
+  if(existsSync(pagePath)&&readFileSync(pagePath,'utf8').includes('href="assistant.html"'))failures.push('Dedicated DRIVE AI navigation must not appear on '+pageName+'.');
+}
 if(!existsSync(aiMigrationPath))failures.push('Missing DRIVE AI quota and shared-route matching migration.');
 else{
   const aiMigration=readFileSync(aiMigrationPath,'utf8').toLowerCase();
