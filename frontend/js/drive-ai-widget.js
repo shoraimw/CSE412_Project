@@ -32,6 +32,7 @@
   const launcher = root.querySelector('#driveAiLauncher');
   const close = root.querySelector('#assistantWidgetClose');
   function setOpen(open) {
+    if (!open) window.dispatchEvent(new Event('drive-ai-widget-close'));
     panel.hidden = !open;
     launcher.setAttribute('aria-expanded', String(open));
     launcher.setAttribute('aria-label', open ? 'Close DRIVE AI' : 'Need help? Open DRIVE AI');
