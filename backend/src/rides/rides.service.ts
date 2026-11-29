@@ -22,7 +22,7 @@ export class RidesService{
   const raw=String(query||'').trim().replace(/\s+/g,' ').slice(0,180);
   if(raw.length<3)throw new BadRequestException('Please provide a place name, area, or nearby landmark.');
   const areaOnly=raw
-    .replace(/\b(?:my|home|house|address|pickup|location|is|at|from|i live|near|please|dhaka city)\\b/gi,' ')
+    .replace(/\b(?:my|home|house|address|pickup|location|is|at|from|i live|near|please|dhaka city)\b/gi,' ')
     .replace(/(?:আমার|বাসা|বাড়ি|বাড়ি|হচ্ছে|ঠিকানা|পিকআপ|লোকেশন|আমি থাকি|আচ্ছা|মানে|হলো|হচ্ছে)/g,' ')
     .replace(/[0-9০-৯]+(?:[/-][0-9০-৯]+)*/g,' ')
     .replace(/[,:;]+/g,' ')
