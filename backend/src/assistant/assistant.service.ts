@@ -241,6 +241,7 @@ export class AssistantService {
                 ? finalText.trim()
                 : 'Your ride details are ready. Please review the confirmation card before sending the request.',
               pendingAction: result.pendingAction,
+              suggestedMatches,
             };
           }
         } catch (error) {
@@ -268,6 +269,7 @@ export class AssistantService {
         ? finalText.trim()
         : 'I found the available information. What would you like to do next?',
       pendingAction: null,
+      suggestedMatches,
     };
   }
 
