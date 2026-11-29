@@ -81,6 +81,8 @@
       });
       appendMessage('assistant', result.message || 'Review this shared ride before joining.');
       renderAction(result.pendingAction);
+      button.disabled = false;
+      button.textContent = 'Review join';
       status.textContent = 'Review the shared ride details and confirm when ready.';
     } catch (error) {
       status.textContent = error.message || 'This shared ride is no longer available.';
@@ -214,6 +216,7 @@
       });
       const actionType = pendingAction.actionType;
       clearAction();
+      clearMatches();
       if (actionType === 'create_ride') {
         const ride = result.result || {};
         if (ride.womenSafety?.shareToken) {
