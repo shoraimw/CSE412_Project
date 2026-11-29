@@ -266,7 +266,8 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
-      if (result.suggestedMatches) renderMatches(result.suggestedMatches);\n      if (result.pendingAction) renderAction(result.pendingAction);
+      if (result.suggestedMatches) renderMatches(result.suggestedMatches);
+      if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
         ? 'Review the details and confirm when you are ready.'
         : 'You can keep chatting or ask me to plan your next journey.';
