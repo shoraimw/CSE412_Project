@@ -129,8 +129,48 @@ export class RidesService{
     },
   };
  }
+ private async validateMultiStopQuote(token:string,dto:CreateRideDto,quote:any){
+  const ids=dto.routeStopIds||[];
+  const stops=Array.isArray(quote?.routeStops)?quote.routeStops:[];
+  if(ids.length<2||ids.length>10||stops.length!==ids.length
+    ||new Set(ids).size!==ids.length||new Set(stops.map((stop:any)=>String(stop.placeId))).size!==ids.length
+    ||ids.some(id=>!stops.some((stop:any)=>String(stop.placeId)===id))){
+    throw new BadRequestException('The optimized Explore route is incomplete. Please prepare it again.');
+  }
+  if(!quote.fareEstimate||!Number.isFinite(Number(quote.estimatedFare))||Number(quote.estimatedFare)<0
+    ||!Number.isFinite(Number(quote.estimatedDistanceKm))||Number(quote.estimatedDistanceKm)<=0
+    ||!Number.isFinite(Number(quote.estimatedDurationMinutes))||Number(quote.estimatedDurationMinutes)<=0
+    ||!Number.isFinite(Number(quote.pickup?.lat))||!Number.isFinite(Number(quote.pickup?.lng))
+    ||!Number.isFinite(Number(quote.destination?.lat))||!Number.isFinite(Number(quote.destination?.lng))){
+    throw new BadRequestException('The optimized Explore fare quote is invalid. Please prepare it again.');
+  }
+  const {data,error}=await this.db(token).from('tourist_places')
+    .select('id,city,latitude,longitude,is_active').in('id',ids).eq('is_active',true);
+  if(error)throw new ServiceUnavailableException('Explore stops could not be revalidated.');
+  if(!data||data.length!==ids.length||data.some((place:any)=>String(place.city).toLowerCase()!==String(dto.routeStopCity||'').toLowerCase())){
+    throw new BadRequestException('One or more Explore stops changed or are no longer available. Please prepare the trip again.');
+  }
+  const byId=new Map(data.map((place:any)=>[String(place.id),place]));
+  for(const stop of stops){
+    const place:any=byId.get(String(stop.placeId));
+    if(!place||Math.abs(Number(place.latitude)-Number(stop.lat))>0.000001
+      ||Math.abs(Number(place.longitude)-Number(stop.lng))>0.000001
+      ||!Number.isInteger(Number(stop.order))||Number(stop.order)<1||Number(stop.order)>ids.length){
+      throw new BadRequestException('An Explore stop changed after the route preview. Please prepare the trip again.');
+    }
+  }
+  if(String(stops[stops.length-1].placeId)!==String(quote.destination?.placeId||stops[stops.length-1].placeId)){
+    throw new BadRequestException('The final Explore destination is invalid. Please prepare the trip again.');
+  }
+  return quote;
+ }
+
  async create(userId:string,token:string,dto:CreateRideDto,trustedEstimate?:any){
-  const multiStopQuote=dto.routeStopIds?.length?await this.estimateMultiStop(token,dto):null;
+  const multiStopQuote=dto.routeStopIds?.length
+    ?trustedEstimate?.routeStops?.length
+      ?await this.validateMultiStopQuote(token,dto,trustedEstimate)
+      :await this.estimateMultiStop(token,dto)
+    :null;
   if(!dto.pickupAddress?.trim()||(!dto.destinationAddress?.trim()&&!multiStopQuote))throw new BadRequestException('Pickup and destination are required.');
 
   const pickup=multiStopQuote
