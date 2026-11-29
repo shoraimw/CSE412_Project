@@ -15,9 +15,16 @@
   const status = $('assistantStatus');
   const actionCard = $('assistantActionCard');
   const matchList = $('assistantMatchList');
+  const voiceToggle = $('assistantVoiceToggle');
+  const voiceLanguage = $('assistantVoiceLanguage');
   let history = [];
   let pendingAction = null;
   let sending = false;
+  const SpeechRecognitionApi = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let voiceModeEnabled = false;
+  let recognition = null;
+  let recognitionActive = false;
+  let speaking = false;
 
   function appendMessage(role, content) {
     const article = document.createElement('article');
@@ -139,14 +146,18 @@
     actionCard.hidden = false;
 
     const heading = element('div', 'assistant-action-heading');
+    const isMultiStop = action.actionType === 'create_multi_stop_ride';
+    const isRideRequest = action.actionType === 'create_ride' || isMultiStop;
     heading.append(
-      element('span', 'assistant-action-kicker', action.actionType === 'join_shared_ride' ? 'SHARED RIDE MATCH' : 'RIDE REQUEST PREVIEW'),
-      element('h2', '', action.actionType === 'join_shared_ride' ? 'Review your shared ride' : 'Review your ride')
+      element('span', 'assistant-action-kicker', action.actionType === 'join_shared_ride'
+        ? 'SHARED RIDE MATCH' : isMultiStop ? 'EXPLORE MULTI-STOP RIDE' : 'RIDE REQUEST PREVIEW'),
+      element('h2', '', action.actionType === 'join_shared_ride'
+        ? 'Review your shared ride' : isMultiStop ? 'Review your Explore trip' : 'Review your ride')
     );
     actionCard.appendChild(heading);
 
     const details = element('div', 'assistant-action-details');
-    if (action.actionType === 'create_ride') {
+    if (isRideRequest) {
       details.append(
         actionRow('Pickup', action.quote?.pickupLabel || action.ride?.pickupAddress || '—'),
         actionRow('Destination', action.quote?.destinationLabel || action.ride?.destinationAddress || '—'),
@@ -154,6 +165,19 @@
         actionRow('Ride type', action.ride?.isShared ? 'Shared ride request' : 'Private ride'),
         actionRow('Women Safety', action.ride?.womenSafetyPreference ? 'Enabled' : 'Not requested')
       );
+      if (isMultiStop && Array.isArray(action.quote?.routeStops)) {
+        const stopPanel = element('div', 'assistant-action-stops');
+        stopPanel.appendChild(element('strong', '', 'Optimized stop order'));
+        action.quote.routeStops.forEach((stop, index) => {
+          const line = element('div', 'assistant-action-stop');
+          line.append(
+            element('span', '', String(index + 1)),
+            element('div', '', stop.name + (stop.address && stop.address !== stop.name ? ' · ' + stop.address : ''))
+          );
+          stopPanel.appendChild(line);
+        });
+        details.appendChild(stopPanel);
+      }
     } else {
       details.append(
         actionRow('Pickup', action.quote?.pickupLabel || action.sharedRide?.pickupAddress || '—'),
@@ -181,7 +205,9 @@
     const note = element('p', 'assistant-action-note',
       action.actionType === 'join_shared_ride'
         ? 'DRIVE will recheck route compatibility and seat availability when you confirm. The final shared fare is recalculated by the backend.'
-        : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. DRIVE rechecks the fare and route when you confirm; if they change, you will review the updated quote again. No driver has accepted the request yet.');
+        : isMultiStop
+          ? 'Every selected stop is included in this ride request. DRIVE rechecks the optimized stop order and full-route fare when you confirm. Payment is handled after the trip is completed.'
+          : 'Check the matched pickup and destination above. If either is not exact, choose Not now and provide a more specific address. DRIVE rechecks the fare and route when you confirm; if they change, you will review the updated quote again. No driver has accepted the request yet.');
     actionCard.appendChild(note);
 
     const actions = element('div', 'assistant-action-buttons');
@@ -192,7 +218,9 @@
       appendMessage('assistant', 'ঠিক আছে — কোনো Ride Request পাঠানো হয়নি। অন্য কিছু করতে চাইলে বলুন।');
       status.textContent = 'No booking was sent.';
     });
-    const confirm = element('button', 'button button-dark', action.actionType === 'join_shared_ride' ? 'Confirm shared ride' : 'Confirm ride request');
+    const confirm = element('button', 'button button-dark',
+      action.actionType === 'join_shared_ride' ? 'Confirm shared ride'
+        : isMultiStop ? 'Confirm multi-stop ride' : 'Confirm ride request');
     confirm.type = 'button';
     confirm.addEventListener('click', confirmAction);
     actions.append(cancel, confirm);
@@ -208,7 +236,8 @@
     status.textContent = 'Checking the latest route, fare and availability…';
     try {
       const confirmationPayload = pendingAction.actionType === 'create_ride'
-        ? { actionType: 'create_ride', ride: pendingAction.ride, quote: pendingAction.quote }
+        || pendingAction.actionType === 'create_multi_stop_ride'
+        ? { actionType: pendingAction.actionType, ride: pendingAction.ride, quote: pendingAction.quote }
         : { actionType: 'join_shared_ride', sharedRide: pendingAction.sharedRide };
       const result = await driveRequest('/assistant/confirm', {
         method: 'POST',
@@ -223,14 +252,18 @@
       const actionType = pendingAction.actionType;
       clearAction();
       clearMatches();
-      if (actionType === 'create_ride') {
+      if (actionType === 'create_ride' || actionType === 'create_multi_stop_ride') {
         const ride = result.result || {};
         if (ride.womenSafety?.shareToken) {
           const shareUrl = new URL('shared-trip.html?token=' + encodeURIComponent(ride.womenSafety.shareToken), location.href).toString();
           try { sessionStorage.setItem('drive_pending_share_url', shareUrl); } catch {}
         }
-        appendMessage('assistant', result.message || 'Your ride request has been created. A nearby eligible driver can now accept it.');
-        status.textContent = 'Ride request created successfully.';
+        appendMessage('assistant', result.message || (actionType === 'create_multi_stop_ride'
+          ? 'Your multi-stop Explore ride request has been created.'
+          : 'Your ride request has been created. A nearby eligible driver can now accept it.'));
+        status.textContent = actionType === 'create_multi_stop_ride'
+          ? 'Multi-stop ride request created successfully.'
+          : 'Ride request created successfully.';
       } else {
         appendMessage('assistant', (result.message || 'You joined the shared ride.') +
           (result.result?.passengerFare !== undefined ? ' Your current fare share is ' + driveMoney(result.result.passengerFare) + '.' : ''));
@@ -248,7 +281,7 @@
     }
   }
 
-  async function sendMessage(text) {
+  async function sendMessage(text, fromVoice = false) {
     const message = String(text || '').trim();
     if (!message || sending || pendingAction) return;
     sending = true;
@@ -281,19 +314,142 @@
       status.textContent = result.pendingAction
         ? 'Review the details and confirm when you are ready.'
         : 'You can keep chatting or ask me to plan your next journey.';
+      if (voiceModeEnabled) await speakReply(reply);
     } catch (error) {
       thinking.remove();
       const reply = error.message || 'DRIVE AI is temporarily unavailable. Please try again.';
       appendMessage('assistant', reply);
       status.textContent = reply;
       status.className = 'assistant-input-note error';
+      if (voiceModeEnabled) await speakReply(reply);
     } finally {
       sending = false;
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
-      if (!pendingAction) input.focus();
+      if (!pendingAction) {
+        if (voiceModeEnabled) window.setTimeout(startListening, 450);
+        else if (!fromVoice) input.focus();
+      }
     }
   }
+
+  function updateVoiceButton() {
+    voiceToggle.setAttribute('aria-pressed', voiceModeEnabled ? 'true' : 'false');
+    voiceToggle.textContent = voiceModeEnabled ? '■ Stop voice mode' : '🎙 Start voice mode';
+    voiceToggle.classList.toggle('active', voiceModeEnabled);
+  }
+
+  function stopVoiceMode() {
+    voiceModeEnabled = false;
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch {}
+      recognition = null;
+    }
+    recognitionActive = false;
+    speaking = false;
+    window.speechSynthesis?.cancel();
+    updateVoiceButton();
+    status.textContent = 'Voice mode stopped. You can continue typing.';
+  }
+
+  function speakReply(text) {
+    if (!voiceModeEnabled || !('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      return Promise.resolve();
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(text || ''));
+    const isBangla = /[\\u0980-\\u09FF]/.test(String(text || '')) || voiceLanguage.value === 'bn-BD';
+    utterance.lang = isBangla ? 'bn-BD' : 'en-US';
+    const voices = window.speechSynthesis.getVoices();
+    const preferred = voices.find(voice => isBangla && /^bn(-|_)/i.test(voice.lang))
+      || voices.find(voice => !isBangla && /^en(-|_)/i.test(voice.lang));
+    if (preferred) utterance.voice = preferred;
+    utterance.rate = 1;
+    speaking = true;
+    return new Promise(resolve => {
+      utterance.onend = () => { speaking = false; resolve(); };
+      utterance.onerror = () => { speaking = false; resolve(); };
+      window.speechSynthesis.speak(utterance);
+    });
+  }
+
+  function startListening() {
+    if (!voiceModeEnabled || pendingAction || sending || speaking || recognitionActive) return;
+    if (!SpeechRecognitionApi) {
+      status.textContent = 'Voice recognition is not supported in this browser. Please use the latest Chrome or Edge.';
+      return;
+    }
+    const instance = new SpeechRecognitionApi();
+    instance.lang = voiceLanguage.value || 'bn-BD';
+    instance.interimResults = true;
+    instance.continuous = false;
+    instance.maxAlternatives = 1;
+    recognition = instance;
+    recognitionActive = true;
+    let finalTranscript = '';
+    instance.onresult = event => {
+      let interim = '';
+      for (let index = event.resultIndex; index < event.results.length; index += 1) {
+        const result = event.results[index];
+        if (result.isFinal) finalTranscript += result[0]?.transcript || '';
+        else interim += result[0]?.transcript || '';
+      }
+      if (interim) status.textContent = 'Listening: ' + interim;
+      if (finalTranscript.trim()) {
+        const transcript = finalTranscript.trim();
+        finalTranscript = '';
+        status.textContent = 'You said: ' + transcript;
+        void sendMessage(transcript, true);
+      }
+    };
+    instance.onerror = event => {
+      if (event.error === 'not-allowed' || event.error === 'service-not-allowed') {
+        status.textContent = 'Microphone permission was denied. Allow microphone access in your browser settings.';
+        stopVoiceMode();
+      } else if (event.error !== 'no-speech' && event.error !== 'aborted') {
+        status.textContent = 'Voice input error: ' + event.error + '. You can still type your message.';
+      }
+    };
+    instance.onend = () => {
+      recognitionActive = false;
+      if (recognition === instance) recognition = null;
+      if (voiceModeEnabled && !sending && !pendingAction && !speaking) {
+        window.setTimeout(startListening, 500);
+      }
+    };
+    try {
+      instance.start();
+      status.textContent = 'Listening… speak naturally in Bangla, Banglish or English.';
+    } catch (error) {
+      recognitionActive = false;
+      recognition = null;
+      status.textContent = error?.message || 'Could not start the microphone. Please try again.';
+    }
+  }
+
+  voiceToggle.addEventListener('click', () => {
+    if (voiceModeEnabled) {
+      stopVoiceMode();
+      return;
+    }
+    if (!SpeechRecognitionApi || !('speechSynthesis' in window)) {
+      status.textContent = 'Voice mode needs a browser with Speech Recognition and Speech Synthesis. Use the latest Chrome or Edge.';
+      return;
+    }
+    voiceModeEnabled = true;
+    updateVoiceButton();
+    startListening();
+  });
+
+  voiceLanguage.addEventListener('change', () => {
+    if (!voiceModeEnabled) return;
+    if (recognition) {
+      try { recognition.onend = null; recognition.stop(); } catch {}
+      recognition = null;
+      recognitionActive = false;
+    }
+    window.setTimeout(startListening, 250);
+  });
 
   form.addEventListener('submit', event => {
     event.preventDefault();
@@ -322,6 +478,7 @@
 
   $('assistantNewChat').addEventListener('click', () => {
     if (sending) return;
+    window.speechSynthesis?.cancel();
     history = [];
     clearAction();
     clearMatches();
