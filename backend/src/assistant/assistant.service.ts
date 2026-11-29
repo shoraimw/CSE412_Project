@@ -264,12 +264,15 @@ export class AssistantService {
     const autoTranscript = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
     const devanagariBanglaMarkers = [
       /आमार/i, /आमी/i, /बाशा/i, /होच्छे/i, /कोथाय/i, /जाबो/i,
-      /करबो/i, /दिबो/i, /आछे/i, /चाई/i, /एखाने/i, /बोलबो/i,
+      /करबो/i, /दिबो/i, /आछे/i, /आछी/i, /चाई/i, /एखाने/i,
+      /थाकी/i, /लागबे/i, /बोलबो/i, /बोलुन/i,
     ];
     const romanBanglaMarkers = [
       /\bamar\b/i, /\baamar\b/i, /\bami\b/i, /\bbasha\b/i,
       /\bbari\b/i, /\bhocche\b/i, /\bkothay\b/i, /\bjabo\b/i,
       /\bkorbo\b/i, /\bdiben\b/i, /\bache\b/i, /\bapni\b/i,
+      /\bekhane\b/i, /\bthaki\b/i, /\bthikana\b/i, /\bchai\b/i,
+      /\blagbe\b/i, /\bkorben\b/i, /\bbolben\b/i, /\bjaite\b/i,
     ];
     const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
     const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
