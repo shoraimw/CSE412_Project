@@ -7,6 +7,7 @@ import { TouristService } from './tourist.service';
 @Module({
   imports: [AuthModule, DatabaseModule],
   controllers: [TouristController],
-  providers: [TouristService]
+  providers: [TouristService],
+  exports: [TouristService],
 })
 export class TouristModule {}
