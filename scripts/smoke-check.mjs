@@ -365,6 +365,14 @@ else{
     if(!aiSecurity.includes(token))failures.push('DRIVE AI security migration is missing '+token+'.');
   }
 }
+const aiSharedVehicleMigrationPath=path.join(root,'supabase','migrations','20261129173000_drive_ai_shared_vehicle_guard.sql');
+if(!existsSync(aiSharedVehicleMigrationPath))failures.push('Missing server-side shared-ride vehicle compatibility guard.');
+else{
+  const aiSharedVehicleMigration=readFileSync(aiSharedVehicleMigrationPath,'utf8').toLowerCase();
+  for(const token of ['p_vehicle_type text','v_request.requested_vehicle is distinct from p_vehicle_type','pickup and destination must each be within 3 km']){
+    if(!aiSharedVehicleMigration.includes(token))failures.push('Shared-ride compatibility guard is missing '+token+'.');
+  }
+}
 
 if(failures.length){
   for(const failure of failures)console.error('FAIL:',failure);
