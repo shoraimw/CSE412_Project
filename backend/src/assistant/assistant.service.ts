@@ -332,12 +332,16 @@ export class AssistantService {
 
     const latestUserMessage = messages[messages.length - 1].content.trim();
     let locationSourceMessage = latestUserMessage;
-    const isLocationConfirmation = /^(?:yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s]|$)/i.test(latestUserMessage);
+    const isLocationConfirmation = /^(?:yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s,]|$)/i.test(latestUserMessage);
+    let confirmedPreviousLocation = false;
     if (!this.isLocationStatement(locationSourceMessage) && isLocationConfirmation) {
       const previousAddress = [...messages].reverse().find(message =>
         message.role === 'user' && this.isLocationStatement(message.content),
       );
-      if (previousAddress) locationSourceMessage = previousAddress.content;
+      if (previousAddress) {
+        locationSourceMessage = previousAddress.content;
+        confirmedPreviousLocation = true;
+      }
     }
 
     let locationContext = '';
@@ -349,7 +353,7 @@ export class AssistantService {
           'SERVER LOCATION LOOKUP: The customer has supplied a real location/address. A map search has already been performed for the following original customer words:',
           locationSourceMessage,
           'Map candidates returned by the server: ' + JSON.stringify(publicLocations),
-          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup and ask for the destination. If the result precision is area, clearly call it an approximate area match and ask whether the area is correct; do not claim it is the exact home/building. Do not ask the customer to repeat the full address. If no candidates were returned, ask for one nearby known landmark or ask them to select a map pin.',
+          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup. If the result precision is area, clearly call it an approximate area match and never claim it is the exact home/building. ' + (confirmedPreviousLocation ? 'The customer has now confirmed the previously suggested area. Do not ask for confirmation again; acknowledge the pickup area and ask for the destination.' : 'Ask the customer to confirm whether the approximate area is correct before treating it as the pickup. Do not ask them to repeat the full address.') + ' If no candidates were returned, ask for one nearby known landmark or ask them to select a map pin.',
         ].join('\n');
       } catch (error) {
         console.warn('DRIVE AI location preflight failed:', error);
@@ -868,7 +872,7 @@ export class AssistantService {
   private isLocationStatement(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /(?:my\s+(?:home|house|address|pickup|current location)|i\s+(?:live|stay)\s+(?:at|in)|home address|pickup location|my location|address is|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা)|আমি থাকি|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
+    return /(?:my\s+(?:home|house|address|pickup|current location)|i\s+(?:live|stay)\s+(?:at|in)|home address|pickup location|my location|address is|\\b(?:amar|amr)\\s+(?:basha|bari|thikana)|\\b(?:basha|bari)\\s+hocche|বাসা হচ্ছে|আমার\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা)|আমি থাকি|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
       || /\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon)\b/i.test(text);
   }
 
