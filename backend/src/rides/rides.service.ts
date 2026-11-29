@@ -78,7 +78,6 @@ export class RidesService{
   const addQuery=(value:string)=>{const clean=String(value||'').trim();if(clean.length>=3&&!queries.some(item=>item.toLowerCase()===clean.toLowerCase()))queries.push(clean);};
   addQuery(normalizedSearch);
   addQuery(normalizedRaw);
-  addQuery(areaOnly);
   const hasKhilgaon=/\bkhilgaon\b/i.test(areaOnly);
   const hasTaltola=/\btaltola\b/i.test(areaOnly);
   const hasRiazbagh=/\bria[z]?bagh\b/i.test(areaOnly);
@@ -87,9 +86,10 @@ export class RidesService{
   if(hasTaltola)addQuery('Taltola, Dhaka');
   if(hasRiazbagh&&hasKhilgaon)addQuery('Riazbagh, Khilgaon, Dhaka');
   if(hasRiazbagh)addQuery('Riazbagh, Dhaka');
+  addQuery(areaOnly);
   if(/\bdhaka\b/i.test(areaOnly))addQuery(areaOnly+', Dhaka');
   const results:any[]=[];
-  for(const candidateQuery of queries.slice(0,7)){
+  for(const candidateQuery of queries.slice(0,8)){
     try{
       const params=new URLSearchParams({
         q:candidateQuery+', Bangladesh',
