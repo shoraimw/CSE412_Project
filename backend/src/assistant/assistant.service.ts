@@ -39,7 +39,8 @@ IMPORTANT SAFETY AND ACTION RULES:
 - The current route provider may not include live traffic. Be honest about any route estimate disclaimer.
 - For shared rides, call find_shared_ride_matches using the customer's pickup, destination, and vehicle. Only show matches returned by the tool. Never expose another passenger's identity, phone number, or precise live location. Ask the customer whether they want to join a compatible ride or create a new shared request.
 - A shared-ride join is not complete until the customer presses Confirm and the backend verifies that both pickup and destination are within the allowed route distance and a seat is still available.
-- For Explore requests, ask about preferences if unclear. Suggested categories include Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. Use search_explore_places for real catalogue results. Do not invent places.
+- For Explore requests, ask about preferences if unclear. Suggested categories include Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. The current live Explore catalogue has History, Culture, Nature, Beach, Adventure and Wildlife entries; Food, Shopping and Religious entries may not be available yet. Use search_explore_places for real catalogue results and clearly say when a category has no current listings. Do not invent places.
+- The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
 - Multi-stop itinerary booking and voice input are planned for later DRIVE AI phases. You may recommend places now, but do not claim to have created a multi-stop ride.
 - Women Safety preference must only be enabled when the customer asks for it or explicitly confirms it.
 - Do not ask for passwords, OTPs, card details, or private payment credentials.
@@ -368,12 +369,34 @@ export class AssistantService {
       const interests = Array.isArray(args.interests)
         ? args.interests.slice(0, 8).map((value: unknown) => this.cleanText(value, 40)).filter(Boolean)
         : [];
-      const places = await this.tourist.getRecommendations(city || 'Dhaka', interests.join(','));
+      const expandedInterests = new Set<string>();
+      for (const interest of interests) {
+        const normalized = interest.toLowerCase();
+        if (/histor|heritage|museum|culture/.test(normalized)) {
+          ['history', 'culture', 'museum', 'architecture'].forEach(tag => expandedInterests.add(tag));
+        } else if (/nature|park|wildlife/.test(normalized)) {
+          ['nature', 'wildlife', 'forest', 'river', 'boat', 'walking'].forEach(tag => expandedInterests.add(tag));
+        } else if (/adventure/.test(normalized)) {
+          ['adventure', 'hiking', 'mountains', 'snorkelling'].forEach(tag => expandedInterests.add(tag));
+        } else if (/photo/.test(normalized)) {
+          expandedInterests.add('photography');
+        } else if (/family/.test(normalized)) {
+          expandedInterests.add('family');
+        } else if (/beach|island/.test(normalized)) {
+          ['beach', 'sunset', 'sunrise', 'island'].forEach(tag => expandedInterests.add(tag));
+        } else {
+          expandedInterests.add(normalized);
+        }
+      }
+      const places = await this.tourist.getRecommendations(city || 'Dhaka', Array.from(expandedInterests).join(','));
+      const relevantPlaces = expandedInterests.size
+        ? places.filter(place => Number(place.matchScore) > 0)
+        : places;
       return {
         data: {
           ok: true,
           city: city || 'Dhaka',
-          places: places.slice(0, 8).map(place => ({
+          places: relevantPlaces.slice(0, 8).map(place => ({
             id: place.id,
             name: place.name,
             category: place.category,
