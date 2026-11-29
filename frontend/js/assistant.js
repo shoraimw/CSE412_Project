@@ -51,7 +51,7 @@
   }
 
   function browserLocationError(error) {
-    if (error?.code === 1) return 'Location permission is blocked. Tap “Use my location” and allow location access in your browser. You do not need to type your address.';
+    if (error?.code === 1) return 'Location permission is blocked. In Chrome, open the site controls beside the address bar → Site settings → Location → Allow, then return and tap “Use my location”. You do not need to type your address.';
     if (error?.code === 2) return 'Your device could not determine its location. Turn on device location services and tap “Use my location” again.';
     if (error?.code === 3) return 'Location lookup timed out. Please tap “Use my location” once more.';
     if (!navigator.geolocation) return 'This browser does not support location access. Open DRIVE in a browser with geolocation enabled.';
