@@ -12,6 +12,43 @@
 <body class="page-home">
 <header class="topbar">
   <a class="brand" href="index.html" aria-label="DRIVE home"><img class="brand-logo" src="assets/drive-logo.svg" alt="DRIVE"></a>
-  <nav class="main-nav" aria-label="Main navigation"><a class="active" href="index.html">Ride</a><a href="vehicles.html">Rentals</a><a href="explore.html">Explore</a></footer>
+  <nav class="main-nav" aria-label="Main navigation"><a class="active" href="index.html">Ride</a><a href="vehicles.html">Rentals</a><a href="explore.html">Explore</a><a href="driver.html">Drive with us</a><a href="owner.html">List a vehicle</a></nav>
+  <div class="top-actions"><a class="nav-icon-link" href="notifications.html" aria-label="Notifications">◷</a><a class="nav-login" href="login.html" id="navLogin">Log in</a><a class="button button-dark button-small" href="register.html" id="navJoin">Sign up</a><a class="avatar-link" href="dashboard.html" id="navAccount" hidden>My account ↗</a></div>
+</header>
+<main class="home-layout">
+<section class="booking-panel" aria-labelledby="bookingTitle">
+  <div class="panel-tabs"><a class="panel-tab selected" href="index.html"><span class="tab-symbol">↗</span> Ride</a><a class="panel-tab" href="vehicles.html"><span class="tab-symbol">▰</span> Rent</a></div>
+  <div class="panel-heading"><p class="eyebrow">YOUR CITY. YOUR JOURNEY.</p><h1 id="bookingTitle">Go anywhere<br>with DRIVE.</h1><p class="muted">A simpler way to get where you need to go.</p></div>
+  
+  <form id="rideForm" class="ride-form">
+    <div class="location-fields">
+      <div class="location-control" data-location-control="pickup">
+        <div class="location-row"><span class="location-dot pickup-dot" aria-hidden="true"></span><label class="location-input"><span>Pickup location</span><input id="pickup" name="pickup" placeholder="Enter pickup location" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="pickupSuggestions" aria-expanded="false" required></label><button type="button" class="field-action" id="useLocation" title="Use my current location" aria-label="Use my current location">⌖</button></div>
+        <div id="pickupSuggestions" class="location-suggestions" role="listbox" aria-label="Pickup suggestions" hidden></div>
+      </div>
+      <div class="location-connector"></div>
+      <div class="location-control" data-location-control="destination">
+        <div class="location-row"><span class="location-dot destination-dot" aria-hidden="true"></span><label class="location-input"><span>Drop-off location</span><input id="destination" name="destination" placeholder="Where to?" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="destinationSuggestions" aria-expanded="false" required></label><button type="button" class="field-action" id="swapLocations" title="Swap locations" aria-label="Swap locations">⇅</button></div>
+        <div id="destinationSuggestions" class="location-suggestions" role="listbox" aria-label="Drop-off suggestions" hidden></div>
+      </div>
+    </div>
+    <div class="map-pick-row"><span class="muted small">Choose a point on the map:</span><div class="map-pick-actions"><button type="button" class="map-pick active" data-target="pickup">Pickup</button><button type="button" class="map-pick" data-target="destination">Drop-off</button></div></div>
+    <div class="ride-options-heading"><span>Choose your ride</span><label class="currency-picker"><span>Display currency</span><select id="displayCurrency" aria-label="Display fares in your preferred currency"><option value="BDT">BDT · Bangladeshi Taka</option></select></label></div>
+    <p id="currencyNote" class="currency-note">Tourist mode: choose your preferred currency. Ride fares and settlement remain in BDT.</p>
+    <div class="ride-options">
+      <label class="ride-option selected"><input type="radio" name="vehicleType" value="car" checked><span class="ride-glyph">▰</span><span class="ride-option-copy"><strong>Car</strong><small>Everyday comfort</small></span><span class="ride-price" id="carFare">—</span></label>
+      <label class="ride-option"><input type="radio" name="vehicleType" value="bike"><span class="ride-glyph">◒</span><span class="ride-option-copy"><strong>Bike</strong><small>Quick city trips</small></span><span class="ride-price" id="bikeFare">—</span></label>
+      <label class="ride-option"><input type="radio" name="vehicleType" value="cng"><span class="ride-glyph">▱</span><span class="ride-option-copy"><strong>CNG</strong><small>Easy city travel</small></span><span class="ride-price" id="cngFare">—</span></label>
+    </div>
+    <p class="muted small payment-timing-note">Choose bKash or Cash Upon Arrival only after your trip reaches its destination.</p>
+    <div class="preferences"><label class="check-row"><input type="checkbox" id="sharedRide" name="sharedRide"><span>Share this ride</span></label><label class="check-row"><input type="checkbox" id="womenSafety" name="womenSafety"><span>Women Safety preference</span></label></div>
+    <div class="route-summary" id="routeSummary" hidden><div><span class="muted small">Estimated arrival</span><strong id="routeDuration">—</strong></div><div><span class="muted small">Route distance</span><strong id="routeDistance">—</strong></div><div><span class="muted small">Estimated fare</span><strong id="selectedFare">—</strong></div></div>
+    <button class="button button-dark button-block" id="bookRide" type="submit">Find a ride <span>→</span></button><p class="form-message" id="rideMessage" role="status" aria-live="polite">Set your pickup and destination to see an estimate.</p>
+  </form>
+  <div class="panel-footnote">DRIVE is an academic ride-platform prototype. Fares are estimates.</div>
+</section>
+<section class="map-section" aria-label="Ride map"><div class="map-toolbar"><div><strong>Dhaka</strong><span class="muted small">Bangladesh</span></div><button class="button button-outline button-small" type="button" id="recenterMap">Recenter map</button></div><div id="rideMap" class="ride-map" role="application" aria-label="Map. Choose pickup and drop-off points."></div><div class="map-help"><span class="map-help-dot"></span> Select Pickup or Drop-off, then tap the map to set a location.</div></section>
+</main>
+<footer class="site-footer"><span>DRIVE © 2026</span><span>Move with confidence.</span><a href="profile.html">Account & preferences</a></footer>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/home.js"></script>
 </body></html>
