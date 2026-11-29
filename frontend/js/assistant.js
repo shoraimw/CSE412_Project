@@ -134,9 +134,12 @@
     button.textContent = 'Confirming…';
     status.textContent = 'Checking the latest route, fare and availability…';
     try {
+      const confirmationPayload = pendingAction.actionType === 'create_ride'
+        ? { actionType: 'create_ride', ride: pendingAction.ride }
+        : { actionType: 'join_shared_ride', sharedRide: pendingAction.sharedRide };
       const result = await driveRequest('/assistant/confirm', {
         method: 'POST',
-        body: JSON.stringify(pendingAction)
+        body: JSON.stringify(confirmationPayload)
       });
       const actionType = pendingAction.actionType;
       clearAction();
@@ -204,7 +207,7 @@
       status.className = 'assistant-input-note error';
     } finally {
       sending = false;
-      sendButton.disabled = false;
+      sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
       if (!pendingAction) input.focus();
     }
