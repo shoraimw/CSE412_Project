@@ -352,7 +352,11 @@ if(existsSync(assistantScriptPath)){
   }
 }
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantForm"'))failures.push('DRIVE AI page must expose the text chat composer.');
-if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('voice input is planned for the next phase'))failures.push('DRIVE AI must clearly distinguish live text chat from planned voice support.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceToggle"'))failures.push('DRIVE AI must expose its live voice-mode control.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceLanguage"'))failures.push('DRIVE AI must expose Bangla/Banglish and English voice language selection.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('SpeechRecognitionApi'))failures.push('DRIVE AI voice mode must use browser speech recognition.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('speechSynthesis.speak'))failures.push('DRIVE AI voice mode must speak assistant replies.');
+
 if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('action.quote?.pickupLabel'))failures.push('Ride confirmation must show the geocoded pickup and destination labels.');
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('Homepage must link to DRIVE AI.');
 if(!existsSync(path.join(frontend,'js','auth.js'))||!readFileSync(path.join(frontend,'js','auth.js'),'utf8').includes('|assistant|'))failures.push('Login redirect must allow returning to the DRIVE AI page.');
@@ -378,6 +382,25 @@ else{
     if(!aiSharedVehicleMigration.includes(token))failures.push('Shared-ride compatibility guard is missing '+token+'.');
   }
 }
+const multiStopMigrationPath=path.join(root,'supabase','migrations','20261129190000_drive_multistop_ride_routes.sql');
+if(!existsSync(multiStopMigrationPath))failures.push('Missing persisted multi-stop ride route migration.');
+else{
+  const multiStopMigration=readFileSync(multiStopMigrationPath,'utf8').toLowerCase();
+  if(!multiStopMigration.includes('route_stops jsonb'))failures.push('Ride requests must persist the ordered multi-stop route.');
+}
+if(!existsSync(assistantServicePath))failures.push('Missing DRIVE AI orchestration service for multi-stop Explore.');
+else{
+  const multiStopService=readFileSync(assistantServicePath,'utf8');
+  for(const token of ['prepare_multi_stop_ride','create_multi_stop_ride','estimateMultiStop','saveOptimizedPlan']){
+    if(!multiStopService.includes(token))failures.push('DRIVE AI multi-stop flow is missing '+token+'.');
+  }
+}
+const routesServicePath=path.join(root,'backend','src','routes','routes.service.ts');
+if(!existsSync(routesServicePath)||!readFileSync(routesServicePath,'utf8').includes('async optimizeStops('))failures.push('Backend must optimize the order of multiple Explore stops.');
+const rideDtoPath=path.join(root,'backend','src','rides','rides.dto.ts');
+if(!existsSync(rideDtoPath)||!readFileSync(rideDtoPath,'utf8').includes('routeStopIds?:string[]'))failures.push('Ride booking DTO must validate selected Explore stop IDs.');
+if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Driver workspace must show every ordered Explore stop.');
+if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Passenger My Trips must show every ordered Explore stop.');
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
 if(!existsSync(aiGlobalQuotaMigrationPath))failures.push('Missing global daily Workers AI quota guard.');
 else{
