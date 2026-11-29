@@ -74,5 +74,40 @@ export class TouristService{
    origin:dto.origin||null,stops,totalDistanceKm:totalKm,approximateTravelMinutes:minutes,estimateType:estimate,
    routeProvider,routeGeometry:road?.geometry||null,optimizedStopOrder:Boolean(road),createdAt:plan.created_at};
  }
+ async saveOptimizedPlan(
+  userId:string,
+  token:string,
+  input:{
+   city:string;
+   routeStops:Array<{placeId:string}>;
+   origin:{lat:number;lng:number};
+   totalDistanceKm:number;
+   approximateTravelMinutes:number;
+  },
+ ){
+  const ids=input.routeStops.map(stop=>String(stop.placeId));
+  if(ids.length<2||ids.length>10||new Set(ids).size!==ids.length){
+   throw new BadRequestException('A saved Explore itinerary needs 2–10 unique stops.');
+  }
+  const {data:places,error:placesError}=await this.database.userClient(token)
+   .from('tourist_places').select('id')
+   .in('id',ids).eq('city',input.city).eq('is_active',true);
+  if(placesError)throw new ServiceUnavailableException('Selected Explore stops could not be verified.');
+  if(!places||places.length!==ids.length)throw new BadRequestException('One or more Explore stops are no longer available.');
+  const {data:plan,error}=await this.database.userClient(token).from('tourist_plans').insert({
+   user_id:userId,
+   city:input.city,
+   place_ids:ids,
+   transport_preference:'Car',
+   origin_lat:input.origin.lat,
+   origin_lng:input.origin.lng,
+   total_distance_km:input.totalDistanceKm,
+   approximate_travel_minutes:input.approximateTravelMinutes,
+   estimate_type:'Optimized multi-stop road route using OpenStreetMap OSRM. Standard duration only; live traffic is not included.',
+  }).select('id,created_at').single();
+  if(error||!plan)throw new ServiceUnavailableException(error?.message||'The optimized Explore itinerary could not be saved.');
+  return {id:plan.id,createdAt:plan.created_at};
+ }
+
  async getPlans(userId:string,token:string){const {data,error}=await this.database.userClient(token).from('tourist_plans').select('*').eq('user_id',userId).order('created_at',{ascending:false});if(error)throw new ServiceUnavailableException(error.message);const plans=data||[];const result:any[]=[];for(const plan of plans){const ids=(plan.place_ids||[]) as string[];const {data:places,error:placeError}=await this.database.publicClient().from('tourist_places').select('*').in('id',ids as any);if(placeError)throw new ServiceUnavailableException(placeError.message);const byId:Record<string,any>={};for(const place of (places||[]) as any[])byId[String(place.id)]=this.mapPlace(place);const stops=ids.map(id=>byId[id]).filter((place:any)=>Boolean(place));result.push({...plan,stops});}return result;}
 }
