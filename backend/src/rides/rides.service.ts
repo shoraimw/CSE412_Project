@@ -12,7 +12,90 @@ function haversine(a:{lat:number;lng:number},b:{lat:number;lng:number}){const ra
 export class RidesService{
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService){}
  private db(token:string){return this.database.userClient(token);}
- private async geocode(address:string){const url='https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=bd&q='+encodeURIComponent(address+', Bangladesh');const response=await fetch(url,{headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},signal:AbortSignal.timeout(8000)});if(!response.ok)throw new ServiceUnavailableException('Map geocoding is temporarily unavailable.');const rows:any[]=await response.json();if(!rows.length)throw new BadRequestException('Could not find this location. Add a more specific Dhaka address.');return {lat:Number(rows[0].lat),lng:Number(rows[0].lon),label:String(rows[0].display_name||address).slice(0,180)};}
+ private photonLabel(properties:any):string{
+  const street=[properties.housenumber,properties.street].map((value:any)=>String(value||'').trim()).filter(Boolean).join(' ');
+  const values=[properties.name,street,properties.district,properties.city||properties.locality,properties.state,properties.postcode,properties.country]
+    .map((value:any)=>String(value||'').trim()).filter(Boolean);
+  return values.filter((value:string,index:number)=>values.indexOf(value)===index).slice(0,6).join(', ')||'Selected location';
+ }
+ async searchLocations(query:string,searchQuery?:string){
+  const raw=String(query||'').trim().replace(/\\s+/g,' ').slice(0,180);
+  if(raw.length<3)throw new BadRequestException('Please provide a place name, area, or nearby landmark.');
+  const areaOnly=raw
+    .replace(/\\b(?:my|home|house|address|pickup|location|is|at|from|i live|near|please|dhaka city)\\b/gi,' ')
+    .replace(/(?:আমার|বাসা|বাড়ি|বাড়ি|হচ্ছে|ঠিকানা|পিকআপ|লোকেশন|আমি থাকি|আচ্ছা|মানে|হলো|হচ্ছে)/g,' ')
+    .replace(/[0-9০-৯]+(?:[/-][0-9০-৯]+)*/g,' ')
+    .replace(/[,:;]+/g,' ')
+    .replace(/\\s+/g,' ').trim();
+  const queries=Array.from(new Set([String(searchQuery||'').trim(),raw,areaOnly].filter(value=>value.length>=3))).slice(0,3);
+  const results:any[]=[];
+  for(const candidateQuery of queries){
+    try{
+      const params=new URLSearchParams({
+        q:candidateQuery+', Bangladesh',
+        lat:'23.8103',lon:'90.4125',limit:'8',lang:'en',
+      });
+      const response=await fetch('https://photon.komoot.io/api/?'+params.toString(),{
+        headers:{Accept:'application/json','User-Agent':'DRIVE-CSE412-Academic-Project/1.0'},
+        signal:AbortSignal.timeout(8000),
+      });
+      if(!response.ok)continue;
+      const data:any=await response.json();
+      for(const feature of data.features||[]){
+        const properties=feature.properties||{},coordinates=feature.geometry?.coordinates||[];
+        const country=String(properties.country||'').toLowerCase();
+        if(country&&!country.includes('bangladesh'))continue;
+        const lng=Number(coordinates[0]),lat=Number(coordinates[1]);
+        if(!Number.isFinite(lat)||!Number.isFinite(lng)||lat<20||lat>27||lng<88||lng>93)continue;
+        const label=this.photonLabel(properties);
+        const key=lat.toFixed(5)+':'+lng.toFixed(5);
+        if(results.some((item:any)=>item.key===key))continue;
+        const hasHouseNumber=Boolean(properties.housenumber);
+        const type=String(properties.type||properties.osm_value||'').toLowerCase();
+        results.push({
+          key,lat,lng,label,
+          precision:hasHouseNumber||type==='house'?'building':'area',
+          source:'photon',
+        });
+      }
+      if(results.length>=5)break;
+    }catch(error){
+      console.warn('DRIVE location search provider failed:',error);
+    }
+  }
+  if(!results.length){
+    try{
+      const params=new URLSearchParams({
+        format:'jsonv2',limit:'5',countrycodes:'bd',q:(areaOnly||raw)+', Bangladesh',
+      });
+      const response=await fetch('https://nominatim.openstreetmap.org/search?'+params.toString(),{
+        headers:{'User-Agent':process.env.NOMINATIM_USER_AGENT||'DRIVE-CSE412-Academic-Project/1.0'},
+        signal:AbortSignal.timeout(8000),
+      });
+      if(response.ok){
+        const rows:any[]=await response.json();
+        for(const row of rows){
+          const lat=Number(row.lat),lng=Number(row.lon);
+          if(!Number.isFinite(lat)||!Number.isFinite(lng))continue;
+          results.push({
+            lat,lng,label:String(row.display_name||areaOnly||raw).slice(0,180),
+            precision:['house','building'].includes(String(row.type||''))?'building':'area',
+            source:'nominatim',
+          });
+        }
+      }
+    }catch(error){
+      console.warn('DRIVE fallback geocoder failed:',error);
+    }
+  }
+  return results.slice(0,6);
+ }
+ private async geocode(address:string){
+  const rows=await this.searchLocations(address);
+  if(!rows.length)throw new BadRequestException('I could not match that place yet. Please confirm the area or nearest landmark; you do not need to repeat your full address.');
+  const best=rows[0];
+  return {lat:best.lat,lng:best.lng,label:best.label||address.trim()};
+ }
  async estimate(token:string,dto:CreateRideDto){
   if(!dto.pickupAddress?.trim()||!dto.destinationAddress?.trim())throw new BadRequestException('Pickup and destination are required.');
   const pickup=dto.pickupLat!==undefined&&dto.pickupLng!==undefined
