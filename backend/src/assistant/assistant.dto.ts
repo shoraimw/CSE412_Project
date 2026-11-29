@@ -33,7 +33,7 @@ export class AssistantVoiceDto {
   messages?: AssistantMessageDto[];
 
   @IsString()
-  @MaxLength(1500000)
+  @MaxLength(7000000)
   @Matches(/^[A-Za-z0-9+/]+={0,2}$/)
   audioBase64!: string;
 
