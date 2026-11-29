@@ -448,7 +448,9 @@
       const chat=canChat?miniButton('Chat','data-chat-ride',rideId):'';
       const requestCancel=canChat?miniButton('Request cancellation','data-cancel-journey',rideId):'';
       const emergency=canChat?miniButton('Emergency cancel','data-emergency-cancel',rideId):'';
-      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+driveMoney(ride.passengerFare??ride.estimatedFare),ride.status,cancel+chat+requestCancel+emergency+ridePaymentAction(ride));
+      const stopSummary=Array.isArray(ride.routeStops)&&ride.routeStops.length
+        ?' · Stops: '+ride.routeStops.map(stop=>stop.name||'Stop').join(' → '):'';
+      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+driveMoney(ride.passengerFare??ride.estimatedFare)+stopSummary,ride.status,cancel+chat+requestCancel+emergency+ridePaymentAction(ride));
     }).join(''):'<div class="empty-state">No active trips. Your next journey starts here.</div>';
     $('activeRides').querySelectorAll('[data-cancel-journey]').forEach(button=>button.addEventListener('click',async()=>{
       const ride=rides.find(item=>item.rideId===button.dataset.cancelJourney);
