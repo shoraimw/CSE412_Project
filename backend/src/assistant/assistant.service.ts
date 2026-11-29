@@ -330,8 +330,36 @@ export class AssistantService {
 
     if (!skipQuota) await this.consumeQuota(token, false);
 
+    const latestUserMessage = messages[messages.length - 1].content.trim();
+    let locationSourceMessage = latestUserMessage;
+    const isLocationConfirmation = /^(?:yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\\s]|$)/i.test(latestUserMessage);
+    if (!this.isLocationStatement(locationSourceMessage) && isLocationConfirmation) {
+      const previousAddress = [...messages].reverse().find(message =>
+        message.role === 'user' && this.isLocationStatement(message.content),
+      );
+      if (previousAddress) locationSourceMessage = previousAddress.content;
+    }
+
+    let locationContext = '';
+    if (this.isLocationStatement(locationSourceMessage)) {
+      try {
+        const locations = await this.rides.searchLocations(locationSourceMessage);
+        const publicLocations = locations.map(({ lat, lng, label, precision }: any) => ({ label, precision, lat, lng }));
+        locationContext = [
+          'SERVER LOCATION LOOKUP: The customer has supplied a real location/address. A map search has already been performed for the following original customer words:',
+          locationSourceMessage,
+          'Map candidates returned by the server: ' + JSON.stringify(publicLocations),
+          'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup and ask for the destination. If the result precision is area, clearly call it an approximate area match and ask whether the area is correct; do not claim it is the exact home/building. Do not ask the customer to repeat the full address. If no candidates were returned, ask for one nearby known landmark or ask them to select a map pin.',
+        ].join('\\n');
+      } catch (error) {
+        console.warn('DRIVE AI location preflight failed:', error);
+        locationContext = 'SERVER LOCATION LOOKUP: The map provider is temporarily unavailable. Do not claim that the address was found. Acknowledge the address and ask one concise question for a nearby known landmark or map pin; do not ask the customer to repeat the entire address.';
+      }
+    }
+
     const modelMessages: ModelMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
+      ...(locationContext ? [{ role: 'system' as const, content: locationContext }] : []),
       ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
     ];
     let toolCallsUsed = 0;
@@ -586,6 +614,21 @@ export class AssistantService {
   }
 
   private async executeTool(name: string, args: any, userId: string, token: string): Promise<{ data: any; pendingAction?: any; suggestedMatches?: any }> {
+    if (name === 'search_locations') {
+      const query = this.cleanText(args.query, 180);
+      const searchQuery = this.cleanText(args.searchQuery, 180);
+      if (!query) throw new BadRequestException('Please provide the address or area you want to find.');
+      const matches = await this.rides.searchLocations(query, searchQuery || undefined);
+      return {
+        data: {
+          ok: true,
+          query,
+          matches: matches.map(({ lat, lng, label, precision }: any) => ({ label, precision, lat, lng })),
+          instruction: 'Area-level matches are approximate; ask the customer to confirm the area or choose a map pin. Never claim an approximate area is an exact building.',
+        },
+      };
+    }
+
     if (name === 'estimate_ride') {
       const ride = this.toRideDto(args);
       const quote = await this.rides.estimate(token, ride);
@@ -698,6 +741,8 @@ export class AssistantService {
       }
       const ride = await this.applySavedSafetyPreference(userId, token, this.toRideDto({
         pickupAddress: args.pickupAddress,
+        pickupLat: args.pickupLat,
+        pickupLng: args.pickupLng,
         destinationAddress: 'Explore multi-stop itinerary',
         vehicleType: args.vehicleType,
         womenSafetyPreference: args.womenSafetyPreference,
@@ -767,6 +812,17 @@ export class AssistantService {
 
   private toRideDto(input: any): CreateRideDto {
     const pickupAddress = this.cleanText(input.pickupAddress, 160);
+    const coordinatePair = (latValue: unknown, lngValue: unknown, label: string) => {
+      if (latValue === undefined || lngValue === undefined || latValue === null || lngValue === null) return {};
+      const lat = Number(latValue);
+      const lng = Number(lngValue);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        throw new BadRequestException('The selected map location is invalid. Please choose the location again.');
+      }
+      return label === 'pickup' ? { pickupLat: lat, pickupLng: lng } : { destinationLat: lat, destinationLng: lng };
+    };
+    const pickupCoordinates = coordinatePair(input.pickupLat, input.pickupLng, 'pickup');
+    const destinationCoordinates = coordinatePair(input.destinationLat, input.destinationLng, 'destination');
     const routeStopIds = Array.isArray(input.routeStopIds)
       ? input.routeStopIds.slice(0, 10).map((value: unknown) => this.cleanText(value, 64))
       : [];
@@ -792,6 +848,8 @@ export class AssistantService {
     return {
       pickupAddress,
       destinationAddress,
+      ...pickupCoordinates,
+      ...destinationCoordinates,
       vehicleType,
       isShared: input.isShared === true,
       womenSafetyPreference: input.womenSafetyPreference === true,
@@ -802,6 +860,13 @@ export class AssistantService {
         ? 'Multi-stop Explore itinerary prepared with DRIVE AI after customer review.'
         : 'Prepared with DRIVE AI after customer review.',
     };
+  }
+
+  private isLocationStatement(value: string): boolean {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    return /(?:my\\s+(?:home|house|address|pickup|current location)|i\\s+(?:live|stay)\\s+(?:at|in)|home address|pickup location|my location|address is|বাসা হচ্ছে|আমার\\s*(?:বাসা|বাড়ি|বাড়ি|ঠিকানা)|আমি থাকি|আমার ঠিকানা|পিকআপ|রিয়াজবাগ|রিয়াজবাগ|তালতলা|খিলগাঁও)/i.test(text)
+      || /\\b(?:riazbagh|r[iy]azbagh|taltola|khilgaon)\\b/i.test(text);
   }
 
   private cleanText(value: unknown, maxLength: number): string {
