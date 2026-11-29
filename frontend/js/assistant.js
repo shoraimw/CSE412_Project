@@ -57,7 +57,9 @@
     sendButton.disabled = false;
     actionCard.hidden = true;
     actionCard.replaceChildren();
-  }\n\n  function clearMatches() {
+  }
+
+  function clearMatches() {
     matchList.hidden = true;
     matchList.replaceChildren();
   }
