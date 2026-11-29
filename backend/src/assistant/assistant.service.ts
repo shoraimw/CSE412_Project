@@ -251,11 +251,46 @@ export class AssistantService {
         task: 'transcribe',
         ...(dto.language && dto.language !== 'auto' ? { language: dto.language } : {}),
         vad_filter: true,
-        initial_prompt: 'DRIVE ride-hailing assistant in Bangladesh. Common places include Dhaka, Farmgate, Dhanmondi, Gulshan, Banani, Mirpur, Uttara, Bashundhara, Motijheel and Kamalapur. Transcribe faithfully in the speaker’s original language.',
+        initial_prompt: 'Transcribe faithfully in the language actually spoken; do not translate. Bangladesh place names include Dhaka, Riazbagh, Taltola, Khilgaon, Dhanmondi, Gulshan, Banani, Mirpur, Uttara, Bashundhara and Motijheel. Bengali spellings: ঢাকা, রিয়াজবাগ, তালতলা, খিলগাঁও, ধানমন্ডি, গুলশান, বনানী, মিরপুর, উত্তরা.',
       });
     } catch (error) {
       console.error('DRIVE AI voice transcription failed:', error);
       throw new ServiceUnavailableException('Your voice message could not be transcribed. Please try again or type your message.');
+    }
+
+    // Whisper can mistake Bangla speech for Hindi and write Bengali words in Devanagari.
+    // Detect common Bangla phonetic words and retry only that ambiguous case in Bengali.
+    const autoLanguage = String(transcription?.language || transcription?.transcription_info?.language || 'auto').toLowerCase();
+    const autoTranscript = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
+    const devanagariBanglaMarkers = [
+      /आमार/i, /आमी/i, /बाशा/i, /होच्छे/i, /कोथाय/i, /जाबो/i,
+      /करबो/i, /दिबो/i, /आछे/i, /चाई/i, /एखाने/i, /बोलबो/i,
+    ];
+    const romanBanglaMarkers = [
+      /\\bamar\\b/i, /\\baamar\\b/i, /\\bami\\b/i, /\\bbasha\\b/i,
+      /\\bbari\\b/i, /\\bhocche\\b/i, /\\bkothay\\b/i, /\\bjabo\\b/i,
+      /\\bkorbo\\b/i, /\\bdiben\\b/i, /\\bache\\b/i, /\\bapni\\b/i,
+    ];
+    const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
+    const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(autoTranscript)).length;
+    const likelyBangla = (autoLanguage === 'hi' && devanagariBanglaCount >= 2)
+      || (autoLanguage === 'en' && romanBanglaCount >= 2);
+    if ((!dto.language || dto.language === 'auto') && likelyBangla) {
+      try {
+        const banglaRetry: any = await runtime.ai.run('@cf/openai/whisper-large-v3-turbo', {
+          audio,
+          task: 'transcribe',
+          language: 'bn',
+          vad_filter: true,
+          initial_prompt: 'বাংলা ভাষায় বলা কথাগুলো বাংলাতেই লিখুন, অনুবাদ করবেন না। ঢাকা, রিয়াজবাগ, তালতলা, খিলগাঁও, ধানমন্ডি, গুলশান, বনানী, মিরপুর, উত্তরা।',
+        });
+        const banglaText = String(banglaRetry?.text || banglaRetry?.transcription_info?.text || '').trim();
+        if (banglaText && /[\\u0980-\\u09FF]/.test(banglaText)) {
+          transcription = banglaRetry;
+        }
+      } catch (error) {
+        console.warn('DRIVE AI Bengali transcription retry failed; keeping the automatic result:', error);
+      }
     }
 
     const audioDuration = Number(transcription?.transcription_info?.duration);
