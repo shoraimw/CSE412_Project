@@ -371,6 +371,7 @@ if(existsSync(assistantServicePath)){
     "reverseGeocodeCurrentLocation",
     "currentLocationRequested",
     "pickupLat: currentPickup.lat",
+    "Current GPS is not available or is too imprecise. Do not geocode or invent a pickup.",
     "retryLanguage",
     "if (retryText && retryHasExpectedScript)",
     "VOICE_LANGUAGE_NAMES",
