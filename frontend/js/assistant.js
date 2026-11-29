@@ -370,6 +370,7 @@
       showSignInPrompt();
       return;
     }
+    const historyBeforeRequest = history.slice();
     sending = true;
     clearMatches();
     sendButton.disabled = true;
@@ -403,6 +404,7 @@
         : 'You can keep chatting or ask me to plan your next journey.';
     } catch (error) {
       thinking.remove();
+      history = historyBeforeRequest;
       const reply = error.message || 'DRIVE AI is temporarily unavailable. Please try again.';
       appendMessage('assistant', reply);
       status.textContent = reply;
@@ -437,8 +439,8 @@
       if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
-    if (blob.size > 1050000) {
-      status.textContent = 'That voice message is too large. Please keep recordings under 30 seconds and try again.';
+    if (blob.size > 5 * 1024 * 1024) {
+      status.textContent = 'That voice message is too large. Please record for up to 3 minutes and try again.';
       status.className = 'assistant-input-note error';
       input.disabled = false;
       sendButton.disabled = false;
@@ -559,7 +561,9 @@
       });
       const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
       const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported?.(type));
-      mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+      const recorderOptions = { audioBitsPerSecond: 32000 };
+      if (mimeType) recorderOptions.mimeType = mimeType;
+      mediaRecorder = new MediaRecorder(mediaStream, recorderOptions);
       recordingChunks = [];
       mediaRecorder.ondataavailable = event => {
         if (event.data?.size) recordingChunks.push(event.data);
@@ -593,8 +597,8 @@
         micButton.setAttribute('aria-label', 'Stop recording and send voice message');
       }
       status.className = 'assistant-input-note';
-      status.textContent = 'Recording… press the red microphone to send. Maximum 30 seconds.';
-      recordingTimeout = setTimeout(stopVoiceRecording, 30000);
+      status.textContent = 'Recording… press the microphone to send. Maximum 3 minutes per message.';
+      recordingTimeout = setTimeout(stopVoiceRecording, 180000);
     } catch (error) {
       mediaStream?.getTracks().forEach(track => track.stop());
       mediaStream = null;
