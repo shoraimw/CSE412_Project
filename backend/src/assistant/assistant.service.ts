@@ -152,7 +152,7 @@ export class AssistantService {
     @Inject(TouristService) private readonly tourist: TouristService,
   ) {}
 
-  async chat(userId: string, token: string, messages: AssistantMessageDto[]) {
+  async chat(token: string, messages: AssistantMessageDto[]) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
