@@ -3,7 +3,7 @@
   const $=id=>document.getElementById(id);
   const activeStates=['matched','driver_arriving','in_progress'];
   let watchId=null,lastPosition=null,available=false,onlineIntent=false,assignedTrips=[],pendingCancellationRequests=[],pendingCashPayments=[],locationSending=false,firstGpsFix=true,lastTripLocationSentAt=0,retryTimer=null;
-  let driverMap=null,driverMapRideId=null,driverVehicleMarker=null,driverPickupMarker=null,driverDestinationMarker=null,driverRouteLine=null,driverMapFitted=false;
+  let driverMap=null,driverMapRideId=null,driverVehicleMarker=null,driverPickupMarker=null,driverDestinationMarker=null,driverRouteLine=null,driverStopMarkers=[],driverMapFitted=false;
   const knownRideStatuses=new Map(),seenRequestIds=new Set(),seenCashPaidReports=new Set();let firstRequestLoad=true;
   const setMessage=(id,text,kind='')=>{const el=$(id);if(el){el.textContent=text;el.className='message '+kind;}};
   const stateClass=s=>['completed','approved'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
@@ -62,8 +62,19 @@
         if(!driverDestinationMarker)driverDestinationMarker=DriveTripMap.createMarker(driverMap,data.destination,'destination','Destination');
       }
       if(driverRouteLine){driverMap.removeLayer(driverRouteLine);driverRouteLine=null;}
-      if(data.pickup&&data.destination)driverRouteLine=L.polyline([[data.pickup.lat,data.pickup.lng],[data.destination.lat,data.destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(driverMap);
-      if(!driverMapFitted){DriveTripMap.fit(driverMap,[current,data.pickup,data.destination]);driverMapFitted=true;}
+      driverStopMarkers.forEach(marker=>driverMap.removeLayer(marker));
+      driverStopMarkers=[];
+      const routeStops=Array.isArray(data.routeStops)?data.routeStops:[];
+      routeStops.forEach((stop,index)=>{
+        const point={lat:Number(stop.lat),lng:Number(stop.lng)};
+        if(DriveTripMap.validPoint(point)){
+          driverStopMarkers.push(DriveTripMap.createMarker(driverMap,point,'destination','Stop '+(index+1)+': '+String(stop.name||'Explore stop')));
+        }
+      });
+      const routePoints=[data.pickup,...routeStops.map(stop=>({lat:Number(stop.lat),lng:Number(stop.lng)})),data.destination]
+        .filter(point=>DriveTripMap.validPoint(point));
+      if(routePoints.length>1)driverRouteLine=L.polyline(routePoints.map(point=>[point.lat,point.lng]),{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(driverMap);
+      if(!driverMapFitted){DriveTripMap.fit(driverMap,[current,...routePoints]);driverMapFitted=true;}
       setTimeout(()=>driverMap.invalidateSize(),100);
     }catch(error){$('driverTrackingStatus').textContent='Trip map is temporarily unavailable: '+error.message;}
   }
@@ -304,7 +315,7 @@
       ?'<div class="message error">Could not load ride requests: '+driveEscape(requestResult.error.message)+' — tap Refresh to try again.</div>'
       :requests.length?requests.map(ride=>{
       const requestId=ride.requestId||ride.id;
-      const stops=Array.isArray(ride.routeStops)?ride.routeStops:[];
+      const stops=Array.isArray(ride.routeStops)?ride.routeStops:Array.isArray(ride.route_stops)?ride.route_stops:[];
       const stopSummary=stops.length?' · Stops: '+stops.map(stop=>driveEscape(stop.name||'Stop')).join(' → '):'';
       return '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(ride.pickupAddress||ride.pickup_label||'Pickup')+' → '+driveEscape(ride.destinationAddress||ride.destination_label||'Destination')+'</strong><small>'+driveEscape(ride.vehicleType||ride.requested_vehicle)+' · '+driveMoney(ride.estimatedFare||ride.estimated_fare)+' · '+driveDate(ride.createdAt||ride.created_at)+stopSummary+'</small></div><div class="row-actions"><button class="button-mini dark" data-claim="'+driveEscape(requestId)+'">Accept ride</button><button class="button-mini" data-pass="'+driveEscape(requestId)+'">Pass</button></div></div>';
     }).join(''):'<div class="empty-state">No matching requests right now. Stay online; this list refreshes automatically. The Accept ride button will appear when a matching request arrives.</div>';
