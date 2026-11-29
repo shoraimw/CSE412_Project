@@ -1027,7 +1027,10 @@ export class AssistantService {
     if (!text) return false;
     return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|\bmy\s+(?:current\s+)?location\b|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
       || /(?:আমার\s*(?:বর্তমান\s*)?(?:লোকেশন|অবস্থান)|লোকেশন\s*ডিটেক্ট|এখান\s*থেকে|আমি\s*এখন\s*কোথায়|আমার\s*জিপিএস)/i.test(text)
-      || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text);
+      || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text)
+      || /(?:موقعي الحالي|حدد موقعي|مكاني الحالي|من هنا|أين أنا|اين انا)/i.test(text)
+      || /(?:मेरी लोकेशन|मेरा स्थान|मेरी वर्तमान स्थिति|यहीं से|मैं कहाँ हूँ|मैं कहां हूं)/i.test(text)
+      || /(?:میری لوکیشن|میرا مقام|میری موجودہ جگہ|یہاں سے|میں کہاں ہوں)/i.test(text);
   }
 
   private isLocationStatement(value: string): boolean {
