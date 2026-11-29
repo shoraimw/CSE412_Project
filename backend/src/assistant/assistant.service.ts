@@ -345,14 +345,17 @@ export class AssistantService {
     }
 
     let locationContext = '';
+    let locationSearchHasMatches = false;
     if (this.isLocationStatement(locationSourceMessage)) {
       try {
         const locations = await this.rides.searchLocations(locationSourceMessage);
+        locationSearchHasMatches = locations.length > 0;
         const publicLocations = locations.map(({ lat, lng, label, precision }: any) => ({ label, precision, lat, lng }));
         locationContext = [
           'SERVER LOCATION LOOKUP: The customer has supplied a real location/address. A map search has already been performed for the following original customer words:',
           locationSourceMessage,
           'Map candidates returned by the server: ' + JSON.stringify(publicLocations),
+          'A server-side location search has already been completed for this turn; do not call search_locations again. Use these returned candidates.',
           'Use only these candidates. Never show coordinates. Preserve the original house/flat/road numbers from the customer. If the customer described home/current location/pickup, treat it as pickup. If the result precision is area, clearly call it an approximate area match and never claim it is the exact home/building. ' + (confirmedPreviousLocation ? 'The customer has now confirmed the previously suggested area. Do not ask for confirmation again; acknowledge the pickup area and ask for the destination.' : 'Ask the customer to confirm whether the approximate area is correct before treating it as the pickup. Do not ask them to repeat the full address.') + ' If no candidates were returned, ask for one nearby known landmark or ask them to select a map pin.',
         ].join('\n');
       } catch (error) {
@@ -366,6 +369,9 @@ export class AssistantService {
       ...(locationContext ? [{ role: 'system' as const, content: locationContext }] : []),
       ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
     ];
+    const toolsForTurn = locationSearchHasMatches
+      ? TOOL_DEFINITIONS.filter(tool => tool.function?.name !== 'search_locations')
+      : TOOL_DEFINITIONS;
     let toolCallsUsed = 0;
     let suggestedMatches: any = null;
 
@@ -374,7 +380,7 @@ export class AssistantService {
       try {
         response = await runtime.ai.run(MODEL, {
           messages: modelMessages,
-          tools: TOOL_DEFINITIONS,
+          tools: toolsForTurn,
           tool_choice: 'auto',
           parallel_tool_calls: false,
           max_tokens: 700,
