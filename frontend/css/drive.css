@@ -284,3 +284,17 @@
   .assistant-action-buttons{display:grid;grid-template-columns:1fr 1fr}
   .assistant-side{grid-template-columns:1fr}
 }
+
+.assistant-match-list{display:grid;gap:10px;padding:0 17px 16px}
+.assistant-match-title{margin:0;font-size:14px;letter-spacing:-.2px}
+.assistant-match-subtitle{margin:-4px 0 2px;color:#777;font-size:10px;line-height:1.5}
+.assistant-match-card{display:grid;gap:10px;padding:13px;border:1px solid #e7e7e7;border-radius:12px;background:#fff}
+.assistant-match-card-title{display:flex;justify-content:space-between;gap:10px;align-items:center}
+.assistant-match-card-title strong{font-size:10px;letter-spacing:.06em}
+.assistant-match-card-title span{color:#777;font-size:10px}
+.assistant-match-route{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:12px;font-weight:650}
+.assistant-match-route b{color:#999}
+.assistant-match-meta{display:flex;flex-wrap:wrap;gap:8px 14px;color:#777;font-size:10px}
+.assistant-match-meta strong{color:#222}
+.assistant-match-card .button{justify-self:end;min-height:36px;padding:0 12px;font-size:10px}
+@media(max-width:560px){.assistant-match-list{padding:0 11px 13px}.assistant-match-card-title{align-items:flex-start;flex-direction:column;gap:4px}.assistant-match-route{font-size:11px}}
