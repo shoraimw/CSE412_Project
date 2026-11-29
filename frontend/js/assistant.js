@@ -1,13 +1,11 @@
 (() => {
   const $ = id => document.getElementById(id);
-  if (!driveRequireAuth('assistant.html')) return;
-
   const session = driveSession();
-  if (session?.role && session.role !== 'passenger') {
-    location.href = driveRoleHome(session.role);
-    return;
-  }
+  if (session?.role === 'admin') return;
 
+  const hasActiveSession = () => Boolean(
+    localStorage.getItem('drive_access_token') || localStorage.getItem('drive_refresh_token')
+  );
   const messageList = $('assistantMessages');
   const form = $('assistantForm');
   const input = $('assistantInput');
@@ -15,9 +13,43 @@
   const status = $('assistantStatus');
   const actionCard = $('assistantActionCard');
   const matchList = $('assistantMatchList');
+  const micButton = $('assistantMic');
+  const voiceLanguage = $('assistantVoiceLanguage');
   let history = [];
   let pendingAction = null;
   let sending = false;
+  let mediaRecorder = null;
+  let mediaStream = null;
+  let recordingChunks = [];
+  let recordingTimeout = null;
+  let recording = false;
+  let lastDetectedLanguage = 'auto';
+
+  const voiceLocales = {
+    bn:'bn-BD', en:'en-US', ar:'ar-SA', zh:'zh-CN', hi:'hi-IN', ur:'ur-PK',
+    ja:'ja-JP', ko:'ko-KR', fr:'fr-FR', es:'es-ES', de:'de-DE', ru:'ru-RU',
+    th:'th-TH', ms:'ms-MY', id:'id-ID', tr:'tr-TR', it:'it-IT', pt:'pt-PT', ne:'ne-NP'
+  };
+
+  function speechLocale() {
+    const selected = voiceLanguage?.value || 'auto';
+    if (selected !== 'auto') return voiceLocales[selected] || selected;
+    const detected = String(lastDetectedLanguage || '').split('-')[0].toLowerCase();
+    return voiceLocales[detected] || navigator.language || 'en-US';
+  }
+
+  function speakMessage(content) {
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) return;
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(String(content || ''));
+    utterance.lang = speechLocale();
+    const prefix = utterance.lang.toLowerCase().split('-')[0];
+    const voices = window.speechSynthesis.getVoices();
+    const voice = voices.find(item => item.lang.toLowerCase() === utterance.lang.toLowerCase())
+      || voices.find(item => item.lang.toLowerCase().startsWith(prefix));
+    if (voice) utterance.voice = voice;
+    window.speechSynthesis.speak(utterance);
+  }
 
   function appendMessage(role, content) {
     const article = document.createElement('article');
@@ -28,6 +60,12 @@
     const paragraph = document.createElement('p');
     paragraph.textContent = String(content || '');
     article.append(speaker, paragraph);
+    if (role === 'assistant' && 'speechSynthesis' in window) {
+      const listen = element('button', 'assistant-speak-button', '🔊 Listen');
+      listen.type = 'button';
+      listen.addEventListener('click', () => speakMessage(content));
+      article.appendChild(listen);
+    }
     messageList.appendChild(article);
     messageList.scrollTop = messageList.scrollHeight;
   }
@@ -54,6 +92,7 @@
     pendingAction = null;
     input.disabled = false;
     sendButton.disabled = false;
+    if (micButton) micButton.disabled = false;
     actionCard.hidden = true;
     actionCard.replaceChildren();
   }
@@ -135,6 +174,7 @@
     pendingAction = action;
     input.disabled = true;
     sendButton.disabled = true;
+    if (micButton) micButton.disabled = true;
     actionCard.replaceChildren();
     actionCard.hidden = false;
 
@@ -248,9 +288,22 @@
     }
   }
 
+  function showSignInPrompt() {
+    appendMessage('assistant', 'Please log in or create a DRIVE account to use live ride booking, shared rides and personalised Explore assistance.');
+    const link = element('a', 'assistant-dashboard-link', 'Log in / Create account →');
+    link.href = 'login.html?next=index.html';
+    messageList.appendChild(link);
+    messageList.scrollTop = messageList.scrollHeight;
+    status.textContent = 'Sign in to start using DRIVE AI.';
+  }
+
   async function sendMessage(text) {
     const message = String(text || '').trim();
     if (!message || sending || pendingAction) return;
+    if (!hasActiveSession()) {
+      showSignInPrompt();
+      return;
+    }
     sending = true;
     clearMatches();
     sendButton.disabled = true;
@@ -291,13 +344,166 @@
       sending = false;
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
+      if (micButton) micButton.disabled = Boolean(pendingAction);
       if (!pendingAction) input.focus();
+    }
+  }
+
+  function stopVoiceRecording() {
+    if (recordingTimeout) {
+      clearTimeout(recordingTimeout);
+      recordingTimeout = null;
+    }
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') mediaRecorder.stop();
+  }
+
+  async function sendVoiceBlob(blob) {
+    if (!blob || blob.size < 1200) {
+      status.textContent = 'I could not hear enough speech. Please try again.';
+      status.className = 'assistant-input-note error';
+      input.disabled = false;
+      sendButton.disabled = false;
+      if (micButton) micButton.disabled = false;
+      return;
+    }
+    if (blob.size > 1050000) {
+      status.textContent = 'That voice message is too large. Please keep recordings under 30 seconds and try again.';
+      status.className = 'assistant-input-note error';
+      input.disabled = false;
+      sendButton.disabled = false;
+      if (micButton) micButton.disabled = false;
+      return;
+    }
+
+    sending = true;
+    input.disabled = true;
+    sendButton.disabled = true;
+    if (micButton) micButton.disabled = true;
+    status.className = 'assistant-input-note';
+    status.textContent = 'Transcribing your voice and planning your journey…';
+    const thinking = element('article', 'assistant-message assistant assistant-thinking');
+    thinking.append(element('span', 'assistant-speaker', 'DRIVE AI'), element('p', '', 'Listening…'));
+    messageList.appendChild(thinking);
+    messageList.scrollTop = messageList.scrollHeight;
+
+    try {
+      const audioBase64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || '').split(',').pop());
+        reader.onerror = () => reject(new Error('The voice recording could not be read.'));
+        reader.readAsDataURL(blob);
+      });
+      const result = await driveRequest('/assistant/voice', {
+        method: 'POST',
+        body: JSON.stringify({
+          messages: history.slice(-11),
+          audioBase64,
+          language: voiceLanguage?.value || 'auto'
+        })
+      });
+      thinking.remove();
+      const transcript = String(result.transcript || '').trim();
+      if (!transcript) throw new Error('I could not recognise that voice message. Please try again.');
+      lastDetectedLanguage = result.detectedLanguage || voiceLanguage?.value || 'auto';
+      appendMessage('user', transcript);
+      addHistory('user', transcript);
+      const reply = result.message || 'How else can I help with your journey?';
+      appendMessage('assistant', reply);
+      addHistory('assistant', reply);
+      if (result.suggestedMatches) renderMatches(result.suggestedMatches);
+      if (result.pendingAction) renderAction(result.pendingAction);
+      status.textContent = result.pendingAction
+        ? 'Review the details and confirm when you are ready.'
+        : 'Voice message understood. You can keep chatting in text or voice.';
+    } catch (error) {
+      thinking.remove();
+      const message = error.message || 'Voice transcription is temporarily unavailable.';
+      appendMessage('assistant', message);
+      status.textContent = message;
+      status.className = 'assistant-input-note error';
+    } finally {
+      sending = false;
+      sendButton.disabled = Boolean(pendingAction);
+      input.disabled = Boolean(pendingAction);
+      if (micButton) micButton.disabled = Boolean(pendingAction);
+      if (!pendingAction) input.focus();
+    }
+  }
+
+  async function startVoiceRecording() {
+    if (sending || pendingAction || recording) return;
+    if (!hasActiveSession()) {
+      showSignInPrompt();
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
+      status.textContent = 'Voice recording is not supported in this browser. You can still type your message.';
+      status.className = 'assistant-input-note error';
+      return;
+    }
+    try {
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+      });
+      const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
+      const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported?.(type));
+      mediaRecorder = mimeType ? new MediaRecorder(mediaStream, { mimeType }) : new MediaRecorder(mediaStream);
+      recordingChunks = [];
+      mediaRecorder.ondataavailable = event => {
+        if (event.data?.size) recordingChunks.push(event.data);
+      };
+      mediaRecorder.onerror = () => {
+        status.textContent = 'The microphone recording stopped unexpectedly. Please try again.';
+        status.className = 'assistant-input-note error';
+      };
+      mediaRecorder.onstop = () => {
+        const blob = new Blob(recordingChunks, { type: mediaRecorder?.mimeType || 'audio/webm' });
+        mediaStream?.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+        mediaRecorder = null;
+        recordingChunks = [];
+        recording = false;
+        if (micButton) {
+          micButton.classList.remove('recording');
+          micButton.textContent = '🎙';
+          micButton.setAttribute('aria-label', 'Record a voice message');
+          micButton.disabled = false;
+        }
+        if (blob.size) void sendVoiceBlob(blob);
+      };
+      mediaRecorder.start();
+      recording = true;
+      input.disabled = true;
+      sendButton.disabled = true;
+      micButton?.classList.add('recording');
+      if (micButton) {
+        micButton.textContent = '■';
+        micButton.setAttribute('aria-label', 'Stop recording and send voice message');
+      }
+      status.className = 'assistant-input-note';
+      status.textContent = 'Recording… press the red microphone to send. Maximum 30 seconds.';
+      recordingTimeout = setTimeout(stopVoiceRecording, 30000);
+    } catch (error) {
+      mediaStream?.getTracks().forEach(track => track.stop());
+      mediaStream = null;
+      status.textContent = error?.name === 'NotAllowedError'
+        ? 'Microphone permission was blocked. Allow microphone access or type your message.'
+        : 'Could not open the microphone. Please try again or type your message.';
+      status.className = 'assistant-input-note error';
+      input.disabled = false;
+      sendButton.disabled = false;
+      if (micButton) micButton.disabled = false;
     }
   }
 
   form.addEventListener('submit', event => {
     event.preventDefault();
     void sendMessage(input.value);
+  });
+
+  micButton?.addEventListener('click', () => {
+    if (recording) stopVoiceRecording();
+    else void startVoiceRecording();
   });
 
   input.addEventListener('input', () => {
@@ -331,6 +537,11 @@
     status.className = 'assistant-input-note';
     input.disabled = false;
     input.value = '';
+    if (micButton) {
+      micButton.disabled = false;
+      micButton.classList.remove('recording');
+      micButton.textContent = '🎙';
+    }
     input.focus();
   });
 
