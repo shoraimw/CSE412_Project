@@ -222,6 +222,11 @@ export class AssistantService {
       throw new ServiceUnavailableException('Your voice message could not be transcribed. Please try again or type your message.');
     }
 
+    const audioDuration = Number(transcription?.transcription_info?.duration);
+    if (Number.isFinite(audioDuration) && audioDuration > 180.5) {
+      throw new BadRequestException('Voice messages can be up to 3 minutes long. Please record a shorter message and try again.');
+    }
+
     const transcript = String(transcription?.text || transcription?.transcription_info?.text || '').trim().slice(0, 3000);
     if (!transcript) {
       throw new BadRequestException('I could not hear clear speech. Please try again or type your message.');
