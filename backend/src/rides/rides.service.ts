@@ -159,8 +159,11 @@ export class RidesService{
       throw new BadRequestException('An Explore stop changed after the route preview. Please prepare the trip again.');
     }
   }
-  if(String(stops[stops.length-1].placeId)!==String(quote.destination?.placeId||stops[stops.length-1].placeId)){
-    throw new BadRequestException('The final Explore destination is invalid. Please prepare the trip again.');
+  const orderedStops=[...stops].sort((a:any,b:any)=>Number(a.order)-Number(b.order));
+  if(orderedStops.some((stop:any,index:number)=>Number(stop.order)!==index+1)
+    ||Math.abs(Number(quote.destination.lat)-Number(orderedStops[orderedStops.length-1].lat))>0.000001
+    ||Math.abs(Number(quote.destination.lng)-Number(orderedStops[orderedStops.length-1].lng))>0.000001){
+    throw new BadRequestException('The optimized Explore stop order changed. Please prepare the trip again.');
   }
   return quote;
  }
