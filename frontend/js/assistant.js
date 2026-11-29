@@ -172,7 +172,10 @@
           const line = element('div', 'assistant-action-stop');
           line.append(
             element('span', '', String(index + 1)),
-            element('div', '', stop.name + (stop.address && stop.address !== stop.name ? ' · ' + stop.address : ''))
+            element('div', '', stop.name
+              + (stop.address && stop.address !== stop.name ? ' · ' + stop.address : '')
+              + ' · ' + Number(stop.distanceFromPreviousKm || 0).toFixed(2) + ' km'
+              + ' · ' + Math.round(Number(stop.estimatedTravelMinutes || 0)) + ' min from previous stop')
           );
           stopPanel.appendChild(line);
         });
