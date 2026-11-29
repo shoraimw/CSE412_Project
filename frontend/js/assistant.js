@@ -15,6 +15,7 @@
   const sendButton = $('assistantSend');
   const status = $('assistantStatus');
   const actionCard = $('assistantActionCard');
+  const matchList = $('assistantMatchList');
   let history = [];
   let pendingAction = null;
   let sending = false;
@@ -56,7 +57,75 @@
     sendButton.disabled = false;
     actionCard.hidden = true;
     actionCard.replaceChildren();
+  }\n\n  function clearMatches() {
+    matchList.hidden = true;
+    matchList.replaceChildren();
   }
+
+  async function prepareSharedJoin(search, match, button) {
+    if (pendingAction) return;
+    button.disabled = true;
+    button.textContent = 'Checking…';
+    status.textContent = 'Rechecking route compatibility and seat availability…';
+    try {
+      const result = await driveRequest('/assistant/prepare-shared-join', {
+        method: 'POST',
+        body: JSON.stringify({
+          rideId: match.ride_id,
+          pickupAddress: search.pickupAddress,
+          destinationAddress: search.destinationAddress,
+          vehicleType: search.vehicleType,
+        })
+      });
+      appendMessage('assistant', result.message || 'Review this shared ride before joining.');
+      renderAction(result.pendingAction);
+      status.textContent = 'Review the shared ride details and confirm when ready.';
+    } catch (error) {
+      status.textContent = error.message || 'This shared ride is no longer available.';
+      button.disabled = false;
+      button.textContent = 'Review join';
+    }
+  }
+
+  function renderMatches(search) {
+    clearMatches();
+    const matches = Array.isArray(search?.matches) ? search.matches : [];
+    if (!matches.length) return;
+
+    matchList.hidden = false;
+    matchList.appendChild(element('h3', 'assistant-match-title', 'Compatible shared rides'));
+    matchList.appendChild(element('p', 'assistant-match-subtitle', 'Pickup and destination are each within 3 km. Choose a match to review it; joining still requires your confirmation.'));
+
+    matches.forEach(match => {
+      const card = element('article', 'assistant-match-card');
+      const title = element('div', 'assistant-match-card-title');
+      title.append(
+        element('strong', '', String(match.vehicle_type || 'Vehicle').toUpperCase()),
+        element('span', '', (Number(match.seats_available) || 0) + ' seat(s) available')
+      );
+      const route = element('div', 'assistant-match-route');
+      route.append(
+        element('span', '', match.pickup_label || 'Pickup'),
+        element('b', '', '→'),
+        element('span', '', match.destination_label || 'Destination')
+      );
+      const meta = element('div', 'assistant-match-meta');
+      meta.append(
+        element('span', '', 'Pickup ' + Number(match.pickup_distance_km || 0).toFixed(2) + ' km away'),
+        element('span', '', 'Destination ' + Number(match.destination_distance_km || 0).toFixed(2) + ' km away')
+      );
+      if (match.estimated_share !== undefined && match.estimated_share !== null) {
+        meta.append(element('strong', '', 'Indicative share ' + driveMoney(match.estimated_share)));
+      }
+      const button = element('button', 'button button-outline button-small', 'Review join');
+      button.type = 'button';
+      button.addEventListener('click', () => void prepareSharedJoin(search, match, button));
+      card.append(title, route, meta, button);
+      matchList.appendChild(card);
+    });
+  }
+
+
 
   function renderAction(action) {
     pendingAction = action;
@@ -195,7 +264,7 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
-      if (result.pendingAction) renderAction(result.pendingAction);
+      if (result.suggestedMatches) renderMatches(result.suggestedMatches);\n      if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
         ? 'Review the details and confirm when you are ready.'
         : 'You can keep chatting or ask me to plan your next journey.';
