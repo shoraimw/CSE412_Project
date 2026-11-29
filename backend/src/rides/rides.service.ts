@@ -14,7 +14,7 @@ export class RidesService{
  private db(token:string){return this.database.userClient(token);}
  private photonLabel(properties:any):string{
   const street=[properties.housenumber,properties.street].map((value:any)=>String(value||'').trim()).filter(Boolean).join(' ');
-  const values=[properties.name,street,properties.district,properties.city||properties.locality,properties.state,properties.postcode,properties.country]
+  const values=[properties.name,street,properties.neighbourhood,properties.suburb,properties.district,properties.city||properties.locality,properties.county,properties.state,properties.postcode,properties.country]
     .map((value:any)=>String(value||'').trim()).filter(Boolean);
   return values.filter((value:string,index:number)=>values.indexOf(value)===index).slice(0,6).join(', ')||'Selected location';
  }
@@ -52,9 +52,10 @@ export class RidesService{
         if(results.some((item:any)=>item.key===key))continue;
         const hasHouseNumber=Boolean(properties.housenumber);
         const type=String(properties.type||properties.osm_value||'').toLowerCase();
+        const isBuilding=hasHouseNumber||type==='house'||type==='building'||String(properties.osm_key||'').toLowerCase()==='building';
         results.push({
           key,lat,lng,label,
-          precision:hasHouseNumber||type==='house'?'building':'area',
+          precision:isBuilding?'building':'area',
           source:'photon',
         });
       }
