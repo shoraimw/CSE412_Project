@@ -1,4 +1,4 @@
-export interface DriveRuntimeConfig {
+export interface DriveAiBinding {\n  run(model: string, input: Record<string, unknown>): Promise<any>;\n}\n\nexport interface DriveRuntimeConfig {
   supabaseUrl:string;
   supabaseAnonKey:string;
   supabaseServiceRoleKey:string;
