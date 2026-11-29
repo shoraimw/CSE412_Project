@@ -360,6 +360,7 @@ if(existsSync(assistantServicePath)){
     "likelyBanglish",
     "hasArabicPhraseMarkers",
     "condition_on_previous_text: false",
+    "no_speech_threshold: 0.8",
     "retryLanguage",
     "if (retryText && retryHasExpectedScript)",
     "VOICE_LANGUAGE_NAMES",
