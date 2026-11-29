@@ -333,7 +333,7 @@ const ridesLocationServicePath=path.join(root,'backend','src','rides','rides.ser
 if(!existsSync(ridesLocationServicePath))failures.push('Missing shared location search and geocoding service.');
 else{
   const ridesLocationService=readFileSync(ridesLocationServicePath,'utf8');
-  for(const token of ['async searchLocations(','photon.komoot.io/api/','nominatim.openstreetmap.org/search?','precision:hasHouseNumber']){
+  for(const token of ['async searchLocations(','photon.komoot.io/api/','nominatim.openstreetmap.org/search?',"precision:isBuilding?'building':'area'"]){
     if(!ridesLocationService.includes(token))failures.push('DRIVE AI location geocoder is missing '+token+'.');
   }
 }
