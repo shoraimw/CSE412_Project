@@ -507,6 +507,8 @@
     if (sending || pendingAction || recording) return;
     if (!hasActiveSession()) {
       showSignInPrompt();
+      voiceModeEnabled = false;
+      updateVoiceModeUI();
       return;
     }
     if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
