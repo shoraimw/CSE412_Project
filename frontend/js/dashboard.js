@@ -18,7 +18,7 @@
   if(!driveRequireAuth('dashboard.html'))return;
   const activeStates=['requested','matched','driver_arriving','in_progress'];
   const trackableStates=['matched','driver_arriving','in_progress'];
-  let payments=[],tripMap=null,driverMarker=null,customerMarker=null,pickupMarker=null,destinationMarker=null,routeLine=null;
+  let payments=[],tripMap=null,driverMarker=null,customerMarker=null,pickupMarker=null,destinationMarker=null,routeLine=null,routeStopMarkers=[];
   let trackedRideId=null,trackingTimer=null,paymentRide=null,pendingPaymentId=null,pendingPaymentMethod=null,currentTrackedRide=null;
   let trackingMapRideId=null,trackingMapFitted=false,trackingActiveRide=false,lastCustomerPosition=null,currentRides=[];
   let paymentMethods=null,paymentMethodsLoaded=false;
@@ -98,8 +98,17 @@
       else DriveTripMap.moveTo(customerMarker,lastCustomerPosition,650);
     }
     if(routeLine){tripMap.removeLayer(routeLine);routeLine=null;}
-    if(DriveTripMap.validPoint(destination))routeLine=L.polyline([[pickup.lat,pickup.lng],[destination.lat,destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
-    if(!trackingMapFitted){DriveTripMap.fit(tripMap,[pickup,DriveTripMap.validPoint(destination)?destination:null,lastCustomerPosition,driverMarker?.getLatLng()]);trackingMapFitted=true;}
+    routeStopMarkers.forEach(marker=>tripMap.removeLayer(marker));
+    routeStopMarkers=[];
+    const routeStops=Array.isArray(ride.routeStops)?ride.routeStops:Array.isArray(request.route_stops)?request.route_stops:[];
+    routeStops.forEach((stop,index)=>{
+      const point={lat:Number(stop.lat),lng:Number(stop.lng)};
+      if(DriveTripMap.validPoint(point))routeStopMarkers.push(DriveTripMap.createMarker(tripMap,point,'destination','Stop '+(index+1)+': '+String(stop.name||'Explore stop')));
+    });
+    const routePoints=[pickup,...routeStops.map(stop=>({lat:Number(stop.lat),lng:Number(stop.lng)})),DriveTripMap.validPoint(destination)?destination:null]
+      .filter(point=>DriveTripMap.validPoint(point));
+    if(routePoints.length>1)routeLine=L.polyline(routePoints.map(point=>[point.lat,point.lng]),{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
+    if(!trackingMapFitted){DriveTripMap.fit(tripMap,[...routePoints,lastCustomerPosition,driverMarker?.getLatLng()]);trackingMapFitted=true;}
     $('trackingStatus').textContent='Searching for a '+String(vehicleType).toUpperCase()+' driver. The moving vehicle is a demo animation, not a real driver location. Once a driver accepts, the map switches to that driver’s GPS when available.';
     $('trackingBadge').textContent='Searching · Demo';
     $('trackingBadge').className='pill warning';
@@ -151,9 +160,18 @@
         else DriveTripMap.moveTo(customerMarker,lastCustomerPosition,650);
       }
       if(routeLine){tripMap.removeLayer(routeLine);routeLine=null;}
-      if(data.pickup&&data.destination)routeLine=L.polyline([[data.pickup.lat,data.pickup.lng],[data.destination.lat,data.destination.lng]],{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
+      routeStopMarkers.forEach(marker=>tripMap.removeLayer(marker));
+      routeStopMarkers=[];
+      const routeStops=Array.isArray(data.routeStops)?data.routeStops:[];
+      routeStops.forEach((stop,index)=>{
+        const point={lat:Number(stop.lat),lng:Number(stop.lng)};
+        if(DriveTripMap.validPoint(point))routeStopMarkers.push(DriveTripMap.createMarker(tripMap,point,'destination','Stop '+(index+1)+': '+String(stop.name||'Explore stop')));
+      });
+      const routePoints=[data.pickup,...routeStops.map(stop=>({lat:Number(stop.lat),lng:Number(stop.lng)})),data.destination]
+        .filter(point=>DriveTripMap.validPoint(point));
+      if(routePoints.length>1)routeLine=L.polyline(routePoints.map(point=>[point.lat,point.lng]),{color:'#555',weight:4,dashArray:'7 8',opacity:.72}).addTo(tripMap);
       if(!trackingMapFitted){
-        DriveTripMap.fit(tripMap,[gpsFresh?data.currentLocation:null,data.pickup,data.destination,lastCustomerPosition]);
+        DriveTripMap.fit(tripMap,[gpsFresh?data.currentLocation:null,...routePoints,lastCustomerPosition]);
         trackingMapFitted=true;
       }
       setTimeout(()=>tripMap.invalidateSize(),100);
@@ -448,7 +466,9 @@
       const chat=canChat?miniButton('Chat','data-chat-ride',rideId):'';
       const requestCancel=canChat?miniButton('Request cancellation','data-cancel-journey',rideId):'';
       const emergency=canChat?miniButton('Emergency cancel','data-emergency-cancel',rideId):'';
-      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+driveMoney(ride.passengerFare??ride.estimatedFare),ride.status,cancel+chat+requestCancel+emergency+ridePaymentAction(ride));
+      const stopSummary=Array.isArray(ride.routeStops)&&ride.routeStops.length
+        ?' · Stops: '+ride.routeStops.map(stop=>stop.name||'Stop').join(' → '):'';
+      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+driveMoney(ride.passengerFare??ride.estimatedFare)+stopSummary,ride.status,cancel+chat+requestCancel+emergency+ridePaymentAction(ride));
     }).join(''):'<div class="empty-state">No active trips. Your next journey starts here.</div>';
     $('activeRides').querySelectorAll('[data-cancel-journey]').forEach(button=>button.addEventListener('click',async()=>{
       const ride=rides.find(item=>item.rideId===button.dataset.cancelJourney);
@@ -498,7 +518,9 @@
       const amount=ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0
         ?driveMoney(ride.cancellationFee)+' cancellation fee'
         :finalFare!==null&&finalFare!==undefined?driveMoney(finalFare)+' final':driveMoney(ride.estimatedFare)+' estimated';
-      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+amount,ride.status,ridePaymentAction(ride));
+      const stopSummary=Array.isArray(ride.routeStops)&&ride.routeStops.length
+        ?' · Stops: '+ride.routeStops.map(stop=>stop.name||'Stop').join(' → '):'';
+      return item((ride.pickupAddress||'Pickup')+' → '+(ride.destinationAddress||'Destination'),driveDate(ride.createdAt)+' · '+amount+stopSummary,ride.status,ridePaymentAction(ride));
     }).join(''):'<div class="empty-state">Completed and cancelled trips will appear here.</div>';
 
     const reviewedRideIds=new Set(myReviews.map(review=>review.ride_id));
