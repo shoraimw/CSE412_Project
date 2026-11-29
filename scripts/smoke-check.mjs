@@ -371,6 +371,15 @@ else{
     if(!aiSharedVehicleMigration.includes(token))failures.push('Shared-ride compatibility guard is missing '+token+'.');
   }
 }
+const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');
+if(!existsSync(aiGlobalQuotaMigrationPath))failures.push('Missing global daily Workers AI quota guard.');
+else{
+  const aiGlobalQuotaMigration=readFileSync(aiGlobalQuotaMigrationPath,'utf8').toLowerCase();
+  if(!aiGlobalQuotaMigration.includes('v_global_day_count >= 200'))failures.push('DRIVE AI global daily request limit must remain bounded.');
+}
+if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@Post('prepare-shared-join')"))failures.push('Shared-ride matching must have a customer-confirmed join preparation endpoint.');
+if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes("driveRequest('/assistant/prepare-shared-join'"))failures.push('Shared-ride match cards must revalidate before presenting a join confirmation.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantMatchList"'))failures.push('DRIVE AI must render structured shared-ride match cards.');
 
 if(failures.length){
   for(const failure of failures)console.error('FAIL:',failure);
