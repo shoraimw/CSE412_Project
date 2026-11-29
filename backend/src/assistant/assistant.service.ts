@@ -163,6 +163,38 @@ export class AssistantService {
     @Inject(TouristService) private readonly tourist: TouristService,
   ) {}
 
+  private async consumeQuota(token: string, voice = false) {
+    const rpcName = voice ? 'drive_consume_ai_voice_request' : 'drive_consume_ai_request';
+    const { data: quota, error: quotaError } = await this.database.userClient(token).rpc(rpcName);
+    if (quotaError) {
+      console.error('DRIVE AI usage guard failed:', quotaError);
+      throw new ServiceUnavailableException('DRIVE AI usage protection is temporarily unavailable. Please try again.');
+    }
+
+    const quotaResult = Array.isArray(quota) ? quota[0] : quota;
+    if (quotaResult?.allowed) return;
+
+    if (quotaResult?.reason === 'voice_daily_limit') {
+      throw new HttpException(
+        'You have reached your daily voice-message limit of 10 messages. You can continue chatting by text.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (quotaResult?.reason === 'voice_global_limit') {
+      throw new HttpException(
+        'DRIVE AI has reached its shared daily voice capacity. Text chat is still available; please try voice again tomorrow.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    if (quotaResult?.reason === 'daily_limit') {
+      throw new HttpException('You have reached your personal 24-hour DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    if (quotaResult?.reason === 'global_limit') {
+      throw new HttpException('DRIVE AI has reached its shared 24-hour usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
+    }
+    throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
+  }
+
   async voiceChat(userId: string, token: string, dto: AssistantVoiceDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
@@ -172,6 +204,9 @@ export class AssistantService {
     if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
       throw new BadRequestException('Please record an audio message up to 3 minutes long and try again.');
     }
+
+    // Reserve a voice slot before paying for Whisper inference.
+    await this.consumeQuota(token, true);
 
     let transcription: any;
     try {
@@ -196,7 +231,7 @@ export class AssistantService {
       ...((dto.messages || []).slice(-11)),
       { role: 'user', content: transcript },
     ];
-    const result = await this.chat(userId, token, messages);
+    const result = await this.chat(userId, token, messages, true);
     return {
       ...result,
       transcript,
@@ -204,7 +239,7 @@ export class AssistantService {
     };
   }
 
-  async chat(userId: string, token: string, messages: AssistantMessageDto[]) {
+  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
@@ -217,18 +252,7 @@ export class AssistantService {
       throw new BadRequestException('Please shorten the conversation and try again.');
     }
 
-    const { data: quota, error: quotaError } = await this.database.userClient(token).rpc('drive_consume_ai_request');
-    if (quotaError) throw new ServiceUnavailableException('DRIVE AI usage protection is temporarily unavailable.');
-    const quotaResult = Array.isArray(quota) ? quota[0] : quota;
-    if (!quotaResult?.allowed) {
-      if (quotaResult?.reason === 'daily_limit') {
-        throw new HttpException('You have reached your personal 24-hour DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
-      }
-      if (quotaResult?.reason === 'global_limit') {
-        throw new HttpException('DRIVE AI has reached its shared 24-hour usage capacity. Please use regular booking or try again tomorrow.', HttpStatus.TOO_MANY_REQUESTS);
-      }
-      throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
-    }
+    if (!skipQuota) await this.consumeQuota(token, false);
 
     const modelMessages: ModelMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
