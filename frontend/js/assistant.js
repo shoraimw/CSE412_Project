@@ -654,6 +654,7 @@
 
   $('assistantNewChat').addEventListener('click', () => {
     if (sending) return;
+    if (recording) discardVoiceRecording();
     history = [];
     clearAction();
     clearMatches();
