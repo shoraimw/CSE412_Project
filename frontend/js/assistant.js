@@ -36,7 +36,9 @@
   function speechLocale() {
     const selected = voiceLanguage?.value || 'auto';
     if (selected !== 'auto') return voiceLocales[selected] || selected;
-    const detected = String(lastDetectedLanguage || '').split('-')[0].toLowerCase();
+    const raw = String(lastDetectedLanguage || '').split('-')[0].toLowerCase();
+    const aliases = { bangla:'bn', bengali:'bn', english:'en', arabic:'ar', chinese:'zh', mandarin:'zh', hindi:'hi', urdu:'ur', japanese:'ja', korean:'ko', french:'fr', spanish:'es', german:'de', russian:'ru', thai:'th', malay:'ms', indonesian:'id', turkish:'tr', portuguese:'pt', nepali:'ne' };
+    const detected = aliases[raw] || raw;
     return voiceLocales[detected] || navigator.language || 'en-US';
   }
 
@@ -480,6 +482,7 @@
       const reply = result.message || 'How else can I help with your journey?';
       appendMessage('assistant', reply);
       addHistory('assistant', reply);
+      await speakMessage(reply);
       if (result.suggestedMatches) renderMatches(result.suggestedMatches);
       if (result.pendingAction) renderAction(result.pendingAction);
       status.textContent = result.pendingAction
@@ -502,6 +505,38 @@
       }
     }
   }
+
+  function discardVoiceRecording() {
+    voiceModeEnabled = false;
+    updateVoiceModeUI();
+    if (recording && mediaRecorder && mediaRecorder.state !== 'inactive') {
+      recording = false;
+      if (recordingTimeout) {
+        clearTimeout(recordingTimeout);
+        recordingTimeout = null;
+      }
+      mediaRecorder.onstop = () => {
+        mediaStream?.getTracks().forEach(track => track.stop());
+        mediaStream = null;
+        mediaRecorder = null;
+        recordingChunks = [];
+        if (micButton) {
+          micButton.classList.remove('recording');
+          micButton.textContent = '🎙';
+          micButton.disabled = Boolean(pendingAction);
+          micButton.setAttribute('aria-label', 'Record a voice message');
+        }
+        input.disabled = Boolean(pendingAction);
+        sendButton.disabled = Boolean(pendingAction);
+        status.textContent = 'Voice recording discarded because the chat was closed.';
+      };
+      mediaRecorder.stop();
+    }
+    if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+  }
+
+  window.addEventListener('drive-ai-widget-close', discardVoiceRecording);
+  window.addEventListener('pagehide', discardVoiceRecording);
 
   async function startVoiceRecording() {
     if (sending || pendingAction || recording) return;
@@ -623,7 +658,7 @@
     clearAction();
     clearMatches();
     messageList.replaceChildren();
-    appendMessage('assistant', 'হ্যালো! আমি DRIVE AI। কোথায় যেতে চান? চাইলে Ride estimate, booking, shared ride match অথবা Explore-এর জায়গা খুঁজে দিতে পারি।');
+    appendMessage('assistant', 'হ্যালো! Passenger, Driver বা Vehicle Owner—সবাই নিজের জন্য ride book, shared ride match ও Explore করতে পারবেন। কোথায় যেতে চান?');
     status.textContent = 'New conversation started.';
     status.className = 'assistant-input-note';
     input.disabled = false;
