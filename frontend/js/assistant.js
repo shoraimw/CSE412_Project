@@ -126,6 +126,7 @@
       card.append(title, route, meta, button);
       matchList.appendChild(card);
     });
+    matchList.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }
 
 
