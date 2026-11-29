@@ -58,6 +58,13 @@ async function driveRequest(path, options = {}) {
   }
   const payload = await response.json().catch(() => ({}));
   if (!response.ok) {
+    if (response.status === 413) {
+      throw new Error('This voice message is too large. Please try again with a recording of up to 3 minutes.');
+    }
+    if (response.status === 429) {
+      const message = Array.isArray(payload.message) ? payload.message.join(', ') : payload.message;
+      throw new Error(message || 'DRIVE AI is receiving requests too quickly. Please wait a moment and try again.');
+    }
     const message = Array.isArray(payload.message) ? payload.message.join(', ') : payload.message;
     throw new Error(message || 'The request could not be completed.');
   }
