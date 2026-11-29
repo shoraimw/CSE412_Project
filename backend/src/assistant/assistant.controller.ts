@@ -27,7 +27,7 @@ export class AssistantController {
   @Post('chat')
   async chat(@Req() request: AssistantRequest, @Body() dto: AssistantChatDto) {
     this.assertCustomerCapable(request);
-    return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages);
+    return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages, false, dto.replyLanguage || 'auto', dto.currentLocation);
   }
 
   @Post('prepare-shared-join')
