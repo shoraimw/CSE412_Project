@@ -80,3 +80,4 @@
 .assistant-speak-button{display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:4px 7px;border:1px solid #e4e4e4;border-radius:7px;background:#fff;color:#666;font:inherit;font-size:9px;cursor:pointer}
 .assistant-message.user .assistant-speak-button{display:none}
 @media(max-width:640px){.assistant-voice-hint{display:none}.assistant-voice-controls{padding-left:12px;padding-right:12px}}
+.assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
