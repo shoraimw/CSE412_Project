@@ -216,7 +216,7 @@
     $('paymentMethodWrap').hidden=false;
     $('paymentMethodLabel').textContent=activePayment?.id
       ?'This payment method is locked for the current payment.'
-      :'Choose bKash, Nagad or Cash Upon Arrival after the destination is reached.';
+      :'Choose bKash or Cash Upon Arrival after the destination is reached.';
     if(!samePayment)$('paymentReference').value='';
     $('paymentMessage').className='message';
     syncPaymentOptions(activePayment);
@@ -229,8 +229,8 @@
     $('paymentMethod').disabled=Boolean(currentPayment?.id);
     $('paymentMethodLabel').textContent=currentPayment?.id
       ?'This payment method is locked for the current payment.'
-      :'Choose bKash, Nagad or Cash Upon Arrival after the destination is reached.';
-    if(!['bkash','nagad','cash'].includes(method)){
+      :'Choose bKash or Cash Upon Arrival after the destination is reached.';
+    if(!['bkash','cash'].includes(method)){
       $('paymentWalletDetails').hidden=true;
       $('copyWalletNumber').hidden=true;
       $('paymentReferenceWrap').hidden=true;
@@ -238,11 +238,11 @@
       $('paymentSubmit').hidden=false;
       $('paymentSubmit').textContent='Continue';
       $('paymentSubmit').disabled=true;
-      $('paymentMessage').textContent='Select bKash, Nagad or Cash Upon Arrival. DRIVE asks for this choice only after the trip is completed.';
+      $('paymentMessage').textContent='Select bKash or Cash Upon Arrival. DRIVE asks for this choice only after the trip is completed.';
       return;
     }
-    const wallet=['bkash','nagad'].includes(method);
-    const walletName=method==='bkash'?'bKash':'Nagad';
+    const wallet=method==='bkash';
+    const walletName='bKash';
     const account=paymentMethods?.walletAccounts?.[method];
     const hasReference=Boolean(currentPayment?.provider_reference);
     const needsIntent=!currentPayment?.id;
@@ -325,7 +325,7 @@
     }
     try{
       await navigator.clipboard.writeText(String(account.number));
-      $('paymentMessage').textContent=(method==='bkash'?'bKash':'Nagad')+' number copied. Complete the transfer, then paste the Transaction ID.';
+      $('paymentMessage').textContent='bKash number copied. Complete the transfer, then paste the Transaction ID.';
       $('paymentMessage').className='message success';
     }catch{
       $('paymentMessage').textContent='Clipboard access is unavailable. Please select and copy the displayed number manually.';
@@ -339,7 +339,7 @@
     button.disabled=true;
     try{
       const method=String($('paymentMethod').value||pendingPaymentMethod||'').toLowerCase();
-      if(!['bkash','nagad','cash'].includes(method))throw new Error('Choose bKash, Nagad or Cash Upon Arrival to continue.');
+      if(!['bkash','cash'].includes(method))throw new Error('Choose bKash or Cash Upon Arrival to continue.');
       pendingPaymentMethod=method;
       if(!pendingPaymentId){
         if(!paymentRide?.rideId)throw new Error('The ride is not available for payment.');
@@ -348,7 +348,7 @@
         if(!pendingPaymentId)throw new Error('Payment intent was not created.');
         pendingPaymentMethod=method;
         if(result.payment)payments=[result.payment,...payments.filter(payment=>payment.id!==result.payment.id)];
-        if(['bkash','nagad'].includes(method)){
+        if(method==='bkash'){
           syncPaymentOptions(result.payment);
           $('paymentReference').focus();
           return;
@@ -366,7 +366,7 @@
         await load();
         return;
       }
-      if(['bkash','nagad'].includes(method)){
+      if(method==='bkash'){
         const reference=$('paymentReference').value.trim();
         if(!reference)throw new Error('Paste the Transaction ID before continuing.');
         const result=await driveRequest('/payments/'+encodeURIComponent(pendingPaymentId)+'/reference',{method:'POST',body:JSON.stringify({reference})});
@@ -580,7 +580,7 @@
 
     $('recentActivity').innerHTML=notifications.items?.length?notifications.items.slice(0,5).map(note=>item(note.title,note.body,note.read_at?'':'new')).join(''):'<div class="empty-state">No new updates.</div>';
     $('paymentHistory').innerHTML=payments.length?payments.slice(0,8).map(payment=>{
-      const refAction=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&payment.status==='pending'&&!payment.provider_reference
+      const refAction=String(payment.method).toLowerCase()==='bkash'&&payment.status==='pending'&&!payment.provider_reference
         ?miniButton('Add transaction ID','data-reference',payment.id):'';
       const cash=payment.gateway_payload?.cashCollection||{};
       const cashMeta=payment.method==='cash'&&cash.driverResponse==='not_received'
