@@ -10,7 +10,7 @@ type AuthRequest=Request&{user:{id:string;email?:string;accessToken:string}};
 export class PaymentsController {
   constructor(@Inject(PaymentsService) private readonly payments:PaymentsService){}
   @Get('methods') methods(){return this.payments.paymentMethods();}
-  @Get('currencies') currencies(){return {currencies:this.payments.supportedCurrencies(),baseCurrency:'BDT',gateway:'SSLCOMMERZ',gatewaySettlementCurrency:'BDT'};}
+  @Get('currencies') currencies(){return {currencies:this.payments.supportedCurrencies(),baseCurrency:'BDT',gateway:'manual',settlementMethods:['bkash','cash'],gatewaySettlementCurrency:'BDT'};}
   @Get('rates') rates(){return this.payments.getRates();}
   @Post('quote') quote(@Body()d:CreatePaymentQuoteDto){return this.payments.createQuote(d.amountBDT,d.currency,d.rideId);}
   @Post('intent') @UseGuards(AuthGuard) intent(@Req()r:AuthRequest,@Body()d:CreatePaymentIntentDto){return this.payments.createIntent(r.user.id,r.user.accessToken,d,r.user.email);}
