@@ -29,7 +29,7 @@ Only these methods are supported:
 1. **bKash:** passenger transfers the final BDT fare, submits the transaction ID, and an administrator verifies the transfer manually.
 2. **Cash:** passenger pays the assigned driver; the driver confirms receipt.
 
-Nagad, card checkout and automatic wallet collection are not part of the production payment workflow.
+Only manual bKash and cash are part of the production payment workflow; no automatic wallet or card gateway is enabled.
 
 ## Release procedure
 
