@@ -12,16 +12,19 @@ export class PaymentsService {
   private db(token:string){return this.database.userClient(token);}
 
   paymentMethods(){
-    const bkashNumber=String(getDriveRuntimeConfig().driveBkashNumber||'').replace(/\s+/g,'');
+    const config=getDriveRuntimeConfig();
+    const bkashNumber=String(config.driveBkashNumber||'').replace(/\\s+/g,'');
+    const nagadNumber=String(config.driveNagadNumber||'').replace(/\\s+/g,'');
     return {
       currency:'BDT',
-      demoOnly:!bkashNumber,
+      demoOnly:!bkashNumber&&!nagadNumber,
       walletAccounts:{
-        bkash:{label:'bKash',number:bkashNumber,accountType:'Personal/Merchant',configured:Boolean(bkashNumber)},
-        nagad:{label:'Nagad Merchant',number:'018XXXXXXXX',accountType:'Merchant',demoOnly:true},
+        bkash:{label:'bKash',number:bkashNumber,accountType:'Personal/Merchant',configured:Boolean(bkashNumber),demoOnly:!bkashNumber},
+        nagad:{label:'Nagad',number:nagadNumber,accountType:'Merchant',configured:Boolean(nagadNumber),demoOnly:!nagadNumber},
       },
       rideMethods:[
         {id:'bkash',label:'bKash'},
+        {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash Upon Arrival'},
       ],
       methods:[
@@ -29,7 +32,7 @@ export class PaymentsService {
         {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash on Arrival'},
       ],
-      notice:bkashNumber?'bKash payment number is configured. Transfers are manually verified by a DRIVE administrator.':'bKash payment is not ready yet. Configure DRIVE_BKASH_NUMBER in the Vercel production environment before collecting bKash transfers.',
+      notice:'bKash and Nagad transfers are manually verified by a DRIVE administrator. Cash is confirmed by the assigned driver.',
     };
   }
 
