@@ -13,8 +13,8 @@ export class PaymentsService {
 
   paymentMethods(){
     const config=getDriveRuntimeConfig();
-    const bkashNumber=String(config.driveBkashNumber||'').replace(/\\s+/g,'');
-    const nagadNumber=String(config.driveNagadNumber||'').replace(/\\s+/g,'');
+    const bkashNumber=String(config.driveBkashNumber||'').replace(/\s+/g,'');
+    const nagadNumber=String(config.driveNagadNumber||'').replace(/\s+/g,'');
     return {
       currency:'BDT',
       demoOnly:!bkashNumber&&!nagadNumber,
