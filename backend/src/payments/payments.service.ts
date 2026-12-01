@@ -29,7 +29,7 @@ export class PaymentsService {
         {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash on Arrival'},
       ],
-      notice:bkashNumber?'bKash payment number is configured. Transfers are manually verified by a DRIVE administrator.':'bKash payment is not ready yet. Configure DRIVE_BKASH_NUMBER as a Cloudflare Worker variable before collecting bKash transfers.',
+      notice:bkashNumber?'bKash payment number is configured. Transfers are manually verified by a DRIVE administrator.':'bKash payment is not ready yet. Configure DRIVE_BKASH_NUMBER in the Vercel production environment before collecting bKash transfers.',
     };
   }
 
@@ -123,10 +123,10 @@ export class PaymentsService {
     if(dto.method==='card'){
       const config=getDriveRuntimeConfig();
       if(!config.sslcommerzStoreId||!config.sslcommerzStorePassword){
-        throw new ServiceUnavailableException('SSLCOMMERZ is not configured. Add its sandbox or live Store ID and Store Password as Cloudflare Worker secrets.');
+        throw new ServiceUnavailableException('SSLCOMMERZ is not configured. Add its sandbox or live Store ID and Store Password as Vercel production environment variables.');
       }
       if(!config.drivePaymentWebhookSecret){
-        throw new ServiceUnavailableException('Secure payment callbacks are not configured. Add DRIVE_PAYMENT_WEBHOOK_SECRET as a Cloudflare Worker secret.');
+        throw new ServiceUnavailableException('Secure payment callbacks are not configured. Add DRIVE_PAYMENT_WEBHOOK_SECRET as a Vercel production environment variable.');
       }
       if(!GATEWAY_CURRENCIES.includes(dto.currency))throw new BadRequestException('This currency is not enabled for SSLCOMMERZ checkout.');
       if(baseAmount<10)throw new BadRequestException('SSLCOMMERZ requires a minimum settlement amount equivalent to BDT 10.');
