@@ -34,6 +34,32 @@ const VOICE_LANGUAGE_NAMES: Record<string, string> = {
   uk: 'Ukrainian', vi: 'Vietnamese', he: 'Hebrew', el: 'Greek',
 };
 
+const AI_GATEWAY_PAYMENT_SETUP_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card';
+
+function isTerminalAiGatewayError(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error || '');
+  return /customer_verification_required|valid credit card on file|insufficient_funds|quota_for_entity_exceeded|authentication_error|no_providers_available|\\b(?:400|401|402|403|404|429)\\b/i.test(message);
+}
+
+function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/customer_verification_required|valid credit card on file/i.test(message)) {
+    return 'DRIVE AI is waiting for Vercel AI Gateway account verification. Add a valid payment method in your Vercel AI Gateway settings to unlock eligible free credits, then try again: ' + AI_GATEWAY_PAYMENT_SETUP_URL + ' Usage beyond any free credits may be billed.';
+  }
+  if (/insufficient_funds|quota_for_entity_exceeded/i.test(message)) {
+    return 'DRIVE AI has reached its available AI Gateway credit or spending limit. Check your Vercel AI Gateway credits and budget, then try again.';
+  }
+  if (/authentication_error|\\b401\\b|OIDC|token/i.test(message)) {
+    return 'DRIVE AI could not authenticate with Vercel AI Gateway. Please ask the DRIVE administrator to check the Vercel OIDC integration and redeploy.';
+  }
+  if (/\\b429\\b|rate_limit/i.test(message)) {
+    return 'DRIVE AI is receiving too many requests right now. Please wait a moment and try again.';
+  }
+  return mode === 'voice'
+    ? 'DRIVE AI voice transcription is temporarily unavailable. Please try again or type your message.'
+    : 'DRIVE AI is temporarily unavailable. Please try again in a moment.';
+}
+
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
 You can understand and reply in Bangla, Banglish (Bangla written with Latin letters), English, Hindi, Urdu, Arabic, Chinese, Japanese, Korean, French, Spanish, German, Russian, Thai, Malay, Indonesian, Nepali, Portuguese and other supported languages. Automatically detect the customer's language and reply naturally in that same language unless they ask for a translation. Be warm, concise, and practical.
@@ -268,16 +294,22 @@ export class AssistantService {
     try {
       transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
     } catch (primaryError) {
-      console.warn('DRIVE AI primary Whisper request failed; retrying with the minimal model input:', primaryError);
+      console.warn('DRIVE AI primary Whisper request failed:', primaryError);
+      if (isTerminalAiGatewayError(primaryError)) {
+        throw new ServiceUnavailableException(aiGatewayUserMessage(primaryError, 'voice'));
+      }
       try {
         transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
       } catch (minimalError) {
-        console.warn('DRIVE AI minimal Whisper retry failed; trying the standard Whisper model:', minimalError);
+        console.warn('DRIVE AI minimal Whisper retry failed:', minimalError);
+        if (isTerminalAiGatewayError(minimalError)) {
+          throw new ServiceUnavailableException(aiGatewayUserMessage(minimalError, 'voice'));
+        }
         try {
           transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, 'openai/gpt-transcribe');
         } catch (fallbackError) {
           console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
-          throw new ServiceUnavailableException('Voice transcription is temporarily unavailable. Please try recording again, or use the message box.');
+          throw new ServiceUnavailableException(aiGatewayUserMessage(fallbackError, 'voice'));
         }
       }
     }
@@ -399,8 +431,6 @@ export class AssistantService {
       throw new BadRequestException('Please shorten the conversation and try again.');
     }
 
-    if (!skipQuota) await this.consumeQuota(token, false);
-
     const latestUserMessage = messages[messages.length - 1].content.trim();
     let locationSourceMessage = latestUserMessage;
     const isLocationConfirmation = /^(?:(?:option\s*)?[1-6]|first(?:\s+one)?|second(?:\s+one)?|third(?:\s+one)?|yes|yeah|yep|correct|that's right|right|confirm|হ্যাঁ|জি|ঠিক আছে|ঠিক|হুম|হ্যাঁ ঠিক আছে|এটাই|এইটাই)(?:[.!\s,]|$)/i.test(latestUserMessage);
@@ -504,6 +534,24 @@ export class AssistantService {
       }
     }
 
+    if (this.isCurrentLocationIntent(latestUserMessage)) {
+      const useBangla = String(replyLanguage || '').toLowerCase() === 'bn' || /[\\u0980-\\u09FF]/.test(latestUserMessage);
+      if (currentPickup) {
+        const message = useBangla
+          ? 'আপনার বর্তমান GPS লোকেশন pickup হিসেবে সেট করা হয়েছে: ' + currentPickup.label + '। কোথায় যেতে চান? গন্তব্যের নাম লিখুন অথবা ম্যাপ থেকে নির্বাচন করুন।'
+          : 'Your current GPS location is ready as your pickup: ' + currentPickup.label + '. Where would you like to go? Type your destination or choose it on the map.';
+        return { message, pendingAction: null, suggestedMatches: null };
+      }
+      const message = currentLocation && Number(currentLocation.accuracy) > 1000
+        ? (useBangla
+          ? 'আপনার GPS signal এখনো যথেষ্ট নির্ভুল নয়। একটু খোলা জায়গায় গিয়ে আবার Use my location চাপুন, অথবা ম্যাপ থেকে pickup pin নির্বাচন করুন।'
+          : 'Your GPS signal is not accurate enough yet. Move to an open area and tap Use my location again, or select your pickup pin on the map.')
+        : (useBangla
+          ? 'আপনার বর্তমান লোকেশন পাওয়া যায়নি। Use my location চাপুন এবং browser location permission Allow করুন।'
+          : 'I could not receive your current location. Tap Use my location and allow location permission in your browser.');
+      return { message, pendingAction: null, suggestedMatches: null };
+    }
+
     const normalizedReplyLanguage = String(replyLanguage || 'auto').toLowerCase().split('-')[0];
     const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage] || (normalizedReplyLanguage !== 'auto' ? 'the language identified as ' + normalizedReplyLanguage : '');
     const voiceLanguageContext = languageName
@@ -518,6 +566,8 @@ export class AssistantService {
     const toolsForTurn = locationSearchHasMatches
       ? TOOL_DEFINITIONS.filter(tool => tool.function?.name !== 'search_locations')
       : TOOL_DEFINITIONS;
+    if (!skipQuota) await this.consumeQuota(token, false);
+
     let toolCallsUsed = 0;
     let suggestedMatches: any = null;
 
@@ -535,7 +585,7 @@ export class AssistantService {
         });
       } catch (error) {
         console.error('DRIVE AI inference failed:', error);
-        throw new ServiceUnavailableException('DRIVE AI is temporarily unavailable. Please try again.');
+        throw new ServiceUnavailableException(aiGatewayUserMessage(error, 'chat'));
       }
 
       const assistantMessage = response?.choices?.[0]?.message;
