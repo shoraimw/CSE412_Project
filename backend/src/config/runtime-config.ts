@@ -14,6 +14,7 @@ export interface DriveRuntimeConfig {
   drivePaymentWebhookSecret: string;
   driveFareFinalizationSecret: string;
   driveBkashNumber?: string;
+  driveNagadNumber?: string;
   ai?: DriveAiBinding;
   nodeEnv: string;
 }
@@ -37,6 +38,7 @@ export function getDriveRuntimeConfig(): DriveRuntimeConfig {
     drivePaymentWebhookSecret: process.env.DRIVE_PAYMENT_WEBHOOK_SECRET || '',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
+    driveNagadNumber: process.env.DRIVE_NAGAD_NUMBER || '',
     ai: undefined,
     nodeEnv: process.env.NODE_ENV || 'development',
   };
