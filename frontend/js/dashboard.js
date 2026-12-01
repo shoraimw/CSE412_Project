@@ -317,7 +317,7 @@
       $('paymentMessage').className='message warning';
     }
   });
-  $('paymentDialog').addEventListener('cancel',event=>{if(paymentRide?.actualFare!=null)event.preventDefault();});
+  $('paymentDialog').addEventListener('cancel',event=>event.preventDefault());
   $('paymentForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const button=$('paymentSubmit');
