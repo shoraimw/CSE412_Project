@@ -55,7 +55,6 @@
       <select id="paymentMethod" required>
         <option value="" selected disabled>Select after reaching your destination</option>
         <option value="bkash">bKash · Pay after arrival</option>
-        <option value="nagad">Nagad · Pay after arrival</option>
         <option value="cash">Cash Upon Arrival</option>
       </select>
       <small class="muted" id="paymentMethodLabel">You will only be asked to choose after the driver marks the destination reached.</small>
@@ -67,7 +66,7 @@
     <div class="form-field" id="paymentReferenceWrap" hidden>
       <label for="paymentReference">Transaction ID</label>
       <input id="paymentReference" minlength="6" maxlength="64" pattern="[A-Za-z0-9_-]{6,64}" placeholder="Paste your wallet Transaction ID">
-      <small class="muted">Paste the Transaction ID shown in your bKash or Nagad receipt. DRIVE administrators will manually verify the transfer.</small>
+      <small class="muted">Paste the Transaction ID shown in your bKash receipt. DRIVE administrators will manually verify the transfer.</small>
     </div>
     <div class="message" id="paymentMessage" aria-live="polite"></div>
     <button class="button button-dark" type="submit" id="paymentSubmit">Submit transaction ID</button>
