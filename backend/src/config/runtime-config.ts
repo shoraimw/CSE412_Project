@@ -8,10 +8,6 @@ export interface DriveRuntimeConfig {
   supabaseServiceRoleKey: string;
   corsOrigin: string;
   appBaseUrl: string;
-  sslcommerzStoreId: string;
-  sslcommerzStorePassword: string;
-  sslcommerzMode: 'sandbox' | 'live';
-  drivePaymentWebhookSecret: string;
   driveFareFinalizationSecret: string;
   driveBkashNumber?: string;
   ai?: DriveAiBinding;
@@ -31,10 +27,6 @@ export function getDriveRuntimeConfig(): DriveRuntimeConfig {
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
     corsOrigin: process.env.CORS_ORIGIN || '',
     appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-platform-rouge.vercel.app',
-    sslcommerzStoreId: process.env.SSLCOMMERZ_STORE_ID || '',
-    sslcommerzStorePassword: process.env.SSLCOMMERZ_STORE_PASSWORD || '',
-    sslcommerzMode: process.env.SSLCOMMERZ_MODE === 'live' ? 'live' : 'sandbox',
-    drivePaymentWebhookSecret: process.env.DRIVE_PAYMENT_WEBHOOK_SECRET || '',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
     ai: undefined,
