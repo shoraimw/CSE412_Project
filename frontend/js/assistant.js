@@ -156,8 +156,19 @@
     speaker.className = 'assistant-speaker';
     speaker.textContent = role === 'user' ? 'YOU' : 'DRIVE AI';
     const paragraph = document.createElement('p');
-    paragraph.textContent = String(content || '');
-    article.append(speaker, paragraph);
+    const messageText = String(content || '');
+    const gatewaySetupUrl = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card';
+    if (role === 'assistant' && messageText.includes(gatewaySetupUrl)) {
+      paragraph.textContent = messageText.replace(gatewaySetupUrl, '').trim();
+      const billingLink = element('a', 'assistant-dashboard-link', 'Open Vercel AI Gateway billing settings →');
+      billingLink.href = gatewaySetupUrl;
+      billingLink.target = '_blank';
+      billingLink.rel = 'noopener noreferrer';
+      article.append(speaker, paragraph, billingLink);
+    } else {
+      paragraph.textContent = messageText;
+      article.append(speaker, paragraph);
+    }
     if (role === 'assistant' && 'speechSynthesis' in window) {
       const listen = element('button', 'assistant-speak-button', '🔊 Listen');
       listen.type = 'button';
