@@ -12,7 +12,7 @@ const aiRequestContext = new AsyncLocalStorage();
 let appPromise;
 
 function gatewayToken() {
-  const token = aiRequestContext.getStore() || process.env.AI_GATEWAY_API_KEY;
+  const token = process.env.AI_GATEWAY_API_KEY || aiRequestContext.getStore() || process.env.VERCEL_OIDC_TOKEN;
   if (!token) {
     throw new Error('Vercel AI Gateway authentication is missing. Enable Vercel OIDC for this project.');
   }
@@ -44,7 +44,7 @@ async function runGatewayChat(model, input) {
     },
     signal: AbortSignal.timeout(45000),
     body: JSON.stringify({
-      model: 'zai/glm-4.7-flash',
+      model: String(model || 'zai/glm-4.7-flash'),
       messages: input.messages,
       ...(Array.isArray(input.tools) && input.tools.length ? { tools: input.tools } : {}),
       ...(input.tool_choice ? { tool_choice: input.tool_choice } : {}),
