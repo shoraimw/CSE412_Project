@@ -38,7 +38,7 @@ const AI_GATEWAY_PAYMENT_SETUP_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7
 
 function isTerminalAiGatewayError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
-  return /customer_verification_required|valid credit card on file|insufficient_funds|quota_for_entity_exceeded|authentication_error|no_providers_available|\\b(?:400|401|402|403|404|429)\\b/i.test(message);
+  return /customer_verification_required|valid credit card on file|insufficient_funds|quota_for_entity_exceeded|authentication_error|no_providers_available|\b(?:400|401|402|403|404|429)\b/i.test(message);
 }
 
 function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
@@ -49,10 +49,10 @@ function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
   if (/insufficient_funds|quota_for_entity_exceeded/i.test(message)) {
     return 'DRIVE AI has reached its available AI Gateway credit or spending limit. Check your Vercel AI Gateway credits and budget, then try again.';
   }
-  if (/authentication_error|\\b401\\b|OIDC|token/i.test(message)) {
+  if (/authentication_error|\b401\b|OIDC|token/i.test(message)) {
     return 'DRIVE AI could not authenticate with Vercel AI Gateway. Please ask the DRIVE administrator to check the Vercel OIDC integration and redeploy.';
   }
-  if (/\\b429\\b|rate_limit/i.test(message)) {
+  if (/\b429\b|rate_limit/i.test(message)) {
     return 'DRIVE AI is receiving too many requests right now. Please wait a moment and try again.';
   }
   return mode === 'voice'
@@ -535,7 +535,7 @@ export class AssistantService {
     }
 
     if (this.isCurrentLocationIntent(latestUserMessage)) {
-      const useBangla = String(replyLanguage || '').toLowerCase() === 'bn' || /[\\u0980-\\u09FF]/.test(latestUserMessage);
+      const useBangla = String(replyLanguage || '').toLowerCase() === 'bn' || /[\u0980-\u09FF]/.test(latestUserMessage);
       if (currentPickup) {
         const message = useBangla
           ? 'আপনার বর্তমান GPS লোকেশন pickup হিসেবে সেট করা হয়েছে: ' + currentPickup.label + '। কোথায় যেতে চান? গন্তব্যের নাম লিখুন অথবা ম্যাপ থেকে নির্বাচন করুন।'
