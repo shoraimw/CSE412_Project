@@ -24,7 +24,7 @@
   let paymentMethods=null,paymentMethodsLoaded=false;
   const driverRatings=new Map();
   let safetySessions=[],safetyWatchId=null,safetyLocationSending=false,safetyHeartbeatTimer=null,lastSafetyPosition=null;
-  const knownRideStatuses=new Map();let firstRideLoad=true;
+  const knownRideStatuses=new Map(), knownPaymentStatuses=new Map();let firstRideLoad=true;
 
   const statusLabel=s=>String(s||'unknown').replaceAll('_',' ');
   const statusClass=s=>['completed','paid','approved','success'].includes(s)?'success':['pending','requested','matched','driver_arriving','in_progress','new','awaiting_driver','admin_review'].includes(s)?'warning':['rejected','cancelled','failed'].includes(s)?'danger':'';
@@ -45,7 +45,7 @@
   function ridePaymentAction(ride){
     const cancellationDue=ride.status==='cancelled'&&Number(ride.cancellationFee||0)>0;
     if(!ride.rideId||!(ride.status==='completed'||cancellationDue))return '';
-    if(ride.status==='completed'&&(ride.actualFare===null||ride.actualFare===undefined))
+    if(ride.status==='completed'&&(ride.actualFare===null||ride.actualFare===undefined)&&!paymentFor(ride))
       return '<span class="pill warning">Final fare pending</span>';
     const payment=paymentFor(ride);
     if(payment?.status==='paid')return '<span class="pill success">Paid</span>';
@@ -317,7 +317,7 @@
       $('paymentMessage').className='message warning';
     }
   });
-  $('paymentDialog').addEventListener('cancel',event=>event.preventDefault());
+  $('paymentDialog').addEventListener('cancel',event=>{if(paymentRide?.actualFare!=null)event.preventDefault();});
   $('paymentForm').addEventListener('submit',async event=>{
     event.preventDefault();
     const button=$('paymentSubmit');
@@ -372,7 +372,7 @@
   });
   function syncMandatoryPayment(rides){
     const finalizing=rides.filter(ride=>ride.rideId&&ride.status==='completed'
-      &&(ride.actualFare===null||ride.actualFare===undefined))
+      &&(ride.actualFare===null||ride.actualFare===undefined)&&!paymentFor(ride))
       .sort((a,b)=>new Date(b.createdAt||0).getTime()-new Date(a.createdAt||0).getTime())[0];
     if(finalizing){
       openPayment(finalizing,null);
@@ -383,7 +383,7 @@
       $('paymentReferenceWrap').hidden=true;
       $('paymentReference').required=false;
       $('paymentSubmit').hidden=true;
-      $('paymentMessage').textContent='Your destination has been reached. Please wait while the final trip amount is confirmed. This payment window cannot be dismissed.';
+      $('paymentMessage').textContent='Final fare is not available yet. Ask your assigned driver to retry final fare. You can check again shortly.';
       $('paymentMessage').className='message warning';
       return;
     }
@@ -409,7 +409,7 @@
       return payment?.status==='pending'&&payment.method==='cash'
         &&payment.gateway_payload?.cashCollection?.customerReportedPaid===true;
     });
-    if($('paymentDialog').open&&(currentPayment?.status==='paid'||awaitingDriverConfirmation)){
+    if($('paymentDialog').open&&(currentPayment?.status==='paid'||(awaitingDriverConfirmation&&currentPayment?.method==='cash'&&currentPayment?.gateway_payload?.cashCollection?.customerReportedPaid===true))){
       $('paymentDialog').close();
       if(currentPayment?.status==='paid')driveToast('Payment verified. Thank you!');
       paymentRide=null;pendingPaymentId=null;pendingPaymentMethod=null;
@@ -431,7 +431,7 @@
     try{rides=await driveRequest('/rides/my-bookings');}catch(error){$('activeRides').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';}
     currentRides=Array.isArray(rides)?rides:[];
     try{notifications=await driveRequest('/notifications');}catch{}
-    try{payments=await driveRequest('/payments/me');if(!Array.isArray(payments))payments=[];}catch{payments=[];}
+    try{const result=await driveRequest('/payments/me');if(Array.isArray(result)){payments=result;for(const payment of payments){if(knownPaymentStatuses.has(payment.id)&&knownPaymentStatuses.get(payment.id)!=='paid'&&payment.status==='paid')driveToast(payment.gateway_name==='demo'?'Demo Payment Successful — no real money transferred.':'Payment Successful — '+driveMoney(payment.amount));knownPaymentStatuses.set(payment.id,payment.status);}}}catch{/* Preserve the last known payment state during transient errors. */}
     syncMandatoryPayment(rides);
     let sharedRides=[],myReviews=[],supportCases=[];
     try{sharedRides=await driveRequest('/rides/shared');if(!Array.isArray(sharedRides))sharedRides=[];}catch{}
