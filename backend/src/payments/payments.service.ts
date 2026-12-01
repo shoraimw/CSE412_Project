@@ -76,7 +76,7 @@ export class PaymentsService {
 
   async createIntent(userId:string,token:string,dto:CreatePaymentIntentDto,email?:string){
     if(Boolean(dto.rideId)===Boolean(dto.rentalBookingId))throw new BadRequestException('Provide exactly one rideId or rentalBookingId.');
-    if(dto.rideId&&!['bkash','cash'].includes(String(dto.method).toLowerCase())){
+    if(dto.rideId&&!['bkash','nagad','cash'].includes(String(dto.method).toLowerCase())){
       throw new BadRequestException('Ride payments support only bKash or Cash Upon Arrival.');
     }
     const db=this.db(token);
@@ -120,7 +120,8 @@ export class PaymentsService {
       return {payment:existingPayment,alreadyPending:true,message:'Your payment is already pending. Continue with the existing payment instructions.'};
     }
 
-    if(dto.rideId&&dto.method==='bkash'&&!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The bKash payment number is not configured yet. Add DRIVE_BKASH_NUMBER before collecting bKash payments.');
+    if(dto.rideId&&dto.method==='bkash'&&!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The bKash payment number is not configured yet. Add DRIVE_BKASH_NUMBER to the Vercel production environment before collecting bKash payments.');
+    if(dto.rideId&&dto.method==='nagad'&&!getDriveRuntimeConfig().driveNagadNumber)throw new ServiceUnavailableException('The Nagad merchant number is not configured yet. Add DRIVE_NAGAD_NUMBER to the Vercel production environment before collecting Nagad payments.');
     if(dto.method!=='card'&&dto.currency!=='BDT')throw new BadRequestException('Cash, bKash and Nagad payments settle in BDT. Select BDT for payment checkout; other currencies are display estimates.');
 
     if(dto.method==='card'){
