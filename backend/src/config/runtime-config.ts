@@ -30,7 +30,7 @@ export function getDriveRuntimeConfig(): DriveRuntimeConfig {
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
     corsOrigin: process.env.CORS_ORIGIN || '',
-    appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-ewu.pages.dev',
+    appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-platform-rouge.vercel.app',
     sslcommerzStoreId: process.env.SSLCOMMERZ_STORE_ID || '',
     sslcommerzStorePassword: process.env.SSLCOMMERZ_STORE_PASSWORD || '',
     sslcommerzMode: process.env.SSLCOMMERZ_MODE === 'live' ? 'live' : 'sandbox',
