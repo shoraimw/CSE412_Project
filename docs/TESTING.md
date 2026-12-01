@@ -4,7 +4,7 @@
 - Backend: the active GitHub Actions workflow runs the root `npm run build`, which installs the backend, type-checks and builds NestJS, runs asset smoke checks, and validates the Vercel production handler.
 - Frontend: GitHub Actions runs `node --check` on every JavaScript file under `frontend/js` and checks that no server-only Supabase key reference is shipped to the browser.
 - Supabase: 31 public application tables have RLS enabled. The current Security Advisor reports 8 authenticated SECURITY DEFINER function warnings (the functions have explicit role/ownership checks) and one private-schema RLS-without-policy INFO finding. Performance reports zero RLS auth-initplan warnings and 60 unused-index INFO entries, expected while the database has no traffic; no unindexed foreign keys are reported. The health advisor returned no lints. The private integration-secret table intentionally has no client policies.
-- Deployment: Cloudflare Pages hosts the static frontend and the `cse412-project` Cloudflare Worker serves the NestJS API. Pages Git integration deploys the frontend; Workers Builds creates preview Worker deployments; the production Worker workflow requires `CLOUDFLARE_API_TOKEN`. A Pages preview service binding targets the production API Worker, so use the separate Workers Builds preview for branch API testing until a dedicated preview API service is configured.
+- Deployment: Vercel hosts the static frontend and NestJS API in one project. The `vercel-production` branch builds a Node.js Function in Singapore; production promotion follows successful build and API readiness checks. Supabase remains the database and authentication provider.
 
 ## Current integration readiness — 2026-11-28
 
@@ -12,8 +12,8 @@
 - The database currently has **zero Auth users and zero profiles**. Seven tourist-place seed records exist. End-to-end role testing therefore requires separate Passenger, Driver, Vehicle Owner and Admin accounts to be registered and approved first.
 - The linked database has 63 recorded migrations and all 63 SQL migration files are present with matching remote version/name IDs. The repository includes the initial baseline schema, tourist-place UUID compatibility and authorized driver mid-trip cancellation migrations. A fresh isolated Supabase bootstrap rehearsal is still required before calling clean-room provisioning fully verified.
 - Follow [ADMIN_BOOTSTRAP.md](ADMIN_BOOTSTRAP.md) to promote the first trusted team account to Admin. Do not add a public admin bootstrap endpoint.
-- Cloudflare Pages production and preview configurations both have a `DRIVE_API` service binding to the `cse412-project` Worker. The preview binding targets the production API Worker and linked Supabase database; preview sign-ups and test rides therefore create records in that database. Use test-only accounts and data.
-- The payment service includes SSLCOMMERZ session creation and server-side validation callbacks. Vercel production has the Supabase URL, anon key, bKash receiving number and fare-finalization secret configured. bKash transaction IDs are submitted for manual admin verification; cash is confirmed by the assigned driver. Nagad and automatic card checkout are not part of the payment workflow.
+- Vercel production and preview deployments route `/api/*` to the NestJS function. Preview sign-ups and test rides must use test-only accounts and data.
+- The payment service includes SSLCOMMERZ session creation and server-side validation callbacks. Vercel production has the Supabase URL, anon key, bKash receiving number and fare-finalization secret configured. bKash transaction IDs are submitted for manual admin verification; cash is confirmed by the assigned driver. Only manual bKash and cash are supported; no automatic payment gateway is enabled.
 - Women Safety uses foreground browser GPS. Add trusted/emergency contacts in Passenger Dashboard, save the preference, then request a ride with Women Safety enabled. The passenger dashboard must remain open and have location permission to update the safety session; the private share link expires after 24 hours. SMS/WhatsApp delivery is not configured. The KYC storage bucket `drive-kyc` is private and limited to JPG, PNG and PDF files up to 10 MB.
 
 ## Local integration test
@@ -68,7 +68,7 @@ The team requirement PDF defines 12 functional requirement groups and five non-f
 
 ## $0 academic deployment envelope
 
-- Cloudflare Workers and Supabase Free have usage, CPU, database and function limits. Verify current plan limits before load testing; do not promise unlimited traffic.
+- Vercel Functions and Supabase Free have usage, duration, database and request limits. Verify current plan limits before load testing; do not promise unlimited traffic.
 - Supabase Free currently includes a 500 MB database and 50,000 monthly active users; free projects may pause after one week of inactivity.
 - OpenStreetMap map tiles and the public OSRM routing demo are community/best-effort services, not commercial SLAs. OSRM's public demo is best-effort, intended for reasonable non-commercial use, and asks users not to exceed one request per second. The backend throttles requests and caches repeated route queries within a Worker instance.
 - Ride booking uses map-selected coordinates and does not geocode typed addresses. If geocoding is added later, public Nominatim has a maximum of one request per second per application; avoid autocomplete or bulk geocoding.
