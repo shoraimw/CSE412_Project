@@ -19,7 +19,7 @@ module.exports = async (req,res) => {
   const url = new URL(req.url,'http://localhost');
   let path = url.pathname;
   if (path === '/api/drive' && url.searchParams.has('__drive_path')) path = '/api/' + url.searchParams.get('__drive_path');
-  const allowed = (req.method === 'GET' && ['/api/health','/api/health/ready','/api/payments/methods','/api/payments/currencies'].includes(path)) || (req.method === 'POST' && path === '/api/fare/estimate');
+  const allowed = (req.method === 'GET' && ['/api/health','/api/health/ready','/api/payments/methods','/api/payments/currencies','/api/payments/rates'].includes(path)) || (req.method === 'POST' && ['/api/fare/estimate','/api/routes/optimize'].includes(path));
   res.setHeader('Cache-Control','no-store');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('X-Robots-Tag','noindex, nofollow');
