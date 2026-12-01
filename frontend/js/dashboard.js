@@ -216,7 +216,7 @@
     $('paymentMethodWrap').hidden=false;
     $('paymentMethodLabel').textContent=activePayment?.id
       ?'This payment method is locked for the current payment.'
-      :'Choose bKash or Cash Upon Arrival after the destination is reached.';
+      :'Choose bKash, Nagad or Cash Upon Arrival after the destination is reached.';
     if(!samePayment)$('paymentReference').value='';
     $('paymentMessage').className='message';
     syncPaymentOptions(activePayment);
@@ -229,8 +229,8 @@
     $('paymentMethod').disabled=Boolean(currentPayment?.id);
     $('paymentMethodLabel').textContent=currentPayment?.id
       ?'This payment method is locked for the current payment.'
-      :'Choose bKash or Cash Upon Arrival after the destination is reached.';
-    if(!['bkash','cash'].includes(method)){
+      :'Choose bKash, Nagad or Cash Upon Arrival after the destination is reached.';
+    if(!['bkash','nagad','cash'].includes(method)){
       $('paymentWalletDetails').hidden=true;
       $('copyWalletNumber').hidden=true;
       $('paymentReferenceWrap').hidden=true;
@@ -238,10 +238,11 @@
       $('paymentSubmit').hidden=false;
       $('paymentSubmit').textContent='Continue';
       $('paymentSubmit').disabled=true;
-      $('paymentMessage').textContent='Select bKash or Cash Upon Arrival. DRIVE asks for this choice only after the trip is completed.';
+      $('paymentMessage').textContent='Select bKash, Nagad or Cash Upon Arrival. DRIVE asks for this choice only after the trip is completed.';
       return;
     }
-    const wallet=method==='bkash';
+    const wallet=['bkash','nagad'].includes(method);
+    const walletName=method==='bkash'?'bKash':'Nagad';
     const account=paymentMethods?.walletAccounts?.[method];
     const hasReference=Boolean(currentPayment?.provider_reference);
     const needsIntent=!currentPayment?.id;
@@ -259,14 +260,14 @@
       $('paymentMessage').textContent=hasReference?'Demo payment verified — no money transferred.':'Enter a unique test ID starting with DEMO- (at least 6 characters after the prefix).';
       return;
     }
-    $('paymentReference').placeholder='Paste your bKash Transaction ID';
+    $('paymentReference').placeholder='Paste your '+walletName+' Transaction ID';
     $('paymentWalletDetails').hidden=!wallet;
     $('copyWalletNumber').hidden=!wallet;
-    $('copyWalletNumber').textContent='Copy bKash number';
+    $('copyWalletNumber').textContent='Copy '+walletName+' number';
     $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
     $('paymentWalletText').textContent=account?.number
       ?'Send exactly '+driveBdtMoney(ridePaymentAmount(paymentRide,currentPayment))+' BDT to '+account.number+'. Display equivalent: '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
-      :'The bKash payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
+      :'The '+walletName+' payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
     $('paymentReferenceWrap').hidden=!wallet||hasReference||needsIntent;
     $('paymentReference').required=wallet&&!hasReference&&!needsIntent;
     if(wallet){
@@ -276,14 +277,14 @@
         $('paymentSubmit').disabled=false;
       }else if(needsIntent){
         $('paymentMessage').textContent=account?.number
-          ?'Continue to create your bKash payment record. The Transaction ID can be submitted after the transfer.'
+          ?'Continue to create your '+walletName+' payment record. The Transaction ID can be submitted after the transfer.'
           :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
         $('paymentSubmit').hidden=false;
-        $('paymentSubmit').textContent='Continue to bKash';
+        $('paymentSubmit').textContent='Continue to '+walletName;
         $('paymentSubmit').disabled=!account?.number||account?.demoOnly===true;
       }else{
         $('paymentMessage').textContent=account?.number
-          ?'After paying, paste the Transaction ID from your bKash receipt. Admin verification is required before this payment is marked complete.'
+          ?'After paying, paste the Transaction ID from your '+walletName+' receipt. Admin verification is required before this payment is marked complete.'
           :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
         $('paymentSubmit').hidden=false;
         $('paymentSubmit').textContent='Submit transaction ID';
@@ -338,7 +339,7 @@
     button.disabled=true;
     try{
       const method=String($('paymentMethod').value||pendingPaymentMethod||'').toLowerCase();
-      if(!['bkash','cash'].includes(method))throw new Error('Choose bKash or Cash Upon Arrival to continue.');
+      if(!['bkash','nagad','cash'].includes(method))throw new Error('Choose bKash, Nagad or Cash Upon Arrival to continue.');
       pendingPaymentMethod=method;
       if(!pendingPaymentId){
         if(!paymentRide?.rideId)throw new Error('The ride is not available for payment.');
@@ -347,7 +348,7 @@
         if(!pendingPaymentId)throw new Error('Payment intent was not created.');
         pendingPaymentMethod=method;
         if(result.payment)payments=[result.payment,...payments.filter(payment=>payment.id!==result.payment.id)];
-        if(method==='bkash'){
+        if(['bkash','nagad'].includes(method)){
           syncPaymentOptions(result.payment);
           $('paymentReference').focus();
           return;
@@ -365,7 +366,7 @@
         await load();
         return;
       }
-      if(method==='bkash'){
+      if(['bkash','nagad'].includes(method)){
         const reference=$('paymentReference').value.trim();
         if(!reference)throw new Error('Paste the Transaction ID before continuing.');
         const result=await driveRequest('/payments/'+encodeURIComponent(pendingPaymentId)+'/reference',{method:'POST',body:JSON.stringify({reference})});
