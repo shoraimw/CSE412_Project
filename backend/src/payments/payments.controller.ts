@@ -15,6 +15,7 @@ export class PaymentsController {
   @Post('quote') quote(@Body()d:CreatePaymentQuoteDto){return this.payments.createQuote(d.amountBDT,d.currency,d.rideId);}
   @Post('intent') @UseGuards(AuthGuard) intent(@Req()r:AuthRequest,@Body()d:CreatePaymentIntentDto){return this.payments.createIntent(r.user.id,r.user.accessToken,d,r.user.email);}
   @Post(':id/reference') @UseGuards(AuthGuard) submitReference(@Req()r:AuthRequest,@Param('id')id:string,@Body()d:SubmitPaymentReferenceDto){return this.payments.submitReference(r.user.id,r.user.accessToken,id,d.reference);}
+  @Post(':id/switch-bkash') @UseGuards(AuthGuard) switchBkash(@Req()r:AuthRequest,@Param('id')id:string,@Body('demo')demo:unknown){return this.payments.switchCashToBkash(r.user.accessToken,id,demo);}
   @Get('driver-cash') @UseGuards(AuthGuard) driverCash(@Req()r:AuthRequest){return this.payments.driverCashPayments(r.user.id,r.user.accessToken);}
   @Post(':id/cash-received') @UseGuards(AuthGuard) cashReceived(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.confirmCashReceived(r.user.id,r.user.accessToken,id);}
   @Post(':id/cash-paid') @UseGuards(AuthGuard) cashPaid(@Req()r:AuthRequest,@Param('id')id:string){return this.payments.reportCashPaid(r.user.id,r.user.accessToken,id);}

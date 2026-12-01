@@ -328,7 +328,15 @@ export class PaymentsService {
     if(!/^[A-Za-z0-9_-]{6,64}$/.test(clean))throw new BadRequestException('Enter a valid 6–64 character transaction ID.');
     const {data,error}=await this.db(token).rpc('drive_submit_payment_reference',{p_payment_id:paymentId,p_reference:clean});
     if(error||!data)throw new BadRequestException(error?.message||'Transaction reference could not be submitted.');
-    return {payment:data,message:'Transaction ID submitted. Your payment remains pending until a DRIVE administrator verifies it in the merchant account.'};
+    return {payment:data,message:data.gateway_name==='demo'&&data.status==='paid'?'Demo Payment Successful — no real money transferred.':'Transaction ID submitted. Your payment remains pending until a DRIVE administrator verifies it in the merchant account.'};
+  }
+
+  async switchCashToBkash(token:string,paymentId:string,demo:unknown){
+    if(typeof demo!=='boolean')throw new BadRequestException('Specify whether this is a demo payment.');
+    if(!demo&&!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The real bKash merchant number is not configured. Use the clearly labeled academic demo only if no money will be transferred.');
+    const {data,error}=await this.db(token).rpc('drive_switch_cash_to_bkash',{p_payment_id:paymentId,p_demo:demo});
+    if(error||!data)throw new BadRequestException(error?.message||'Payment method could not be changed.');
+    return {payment:data,message:demo?'Demo bKash enabled — no money should be transferred.':'Payment method changed to bKash. The passenger must submit the real transaction ID.'};
   }
 
   async driverCashPayments(userId:string,token:string){
@@ -404,7 +412,7 @@ export class PaymentsService {
     return {
       receiptNumber:data.receipt_number,paymentId:data.id,paidAt:data.paid_at||data.updated_at,
       amount:Number(data.amount),currency:data.currency,baseAmountBDT:Number(data.base_amount_bdt||data.amount),
-      exchangeRate:data.exchange_rate?Number(data.exchange_rate):1,settlementAmountBDT:data.gateway_amount_bdt?Number(data.gateway_amount_bdt):Number(data.amount),
+      exchangeRate:data.exchange_rate?Number(data.exchange_rate):1,settlementAmountBDT:data.gateway_name==='demo'?null:(data.gateway_amount_bdt?Number(data.gateway_amount_bdt):Number(data.amount)),
       gateway:data.gateway_name||'manual',method:data.method,providerReference:data.provider_reference||null,
       rideId:data.ride_id,rentalBookingId:data.rental_booking_id,status:data.status,
     };

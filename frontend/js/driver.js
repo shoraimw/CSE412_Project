@@ -358,7 +358,7 @@
         }
         return '<div class="message warning"><strong>Cash collection required</strong><br>'+passenger+' · '+amount+(payment.customer_reported_paid===true?' · Passenger reported cash paid.':' · Collect cash directly from the passenger.')+
           '<div class="row-actions" style="margin-top:8px"><button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="received">Confirm Cash Received</button>'+
-          (payment.customer_reported_paid===true?'<button class="button-mini danger" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="not_received">Cash Not Received</button>':'')+'</div></div>';
+          (payment.customer_reported_paid===true?'<button class="button-mini danger" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="not_received">Cash Not Received</button>':status==='completed'?'<button class="button-mini" data-bkash-switch="'+driveEscape(payment.payment_id)+'" data-demo="false">Customer wants bKash</button><button class="button-mini" data-bkash-switch="'+driveEscape(payment.payment_id)+'" data-demo="true">bKash Demo (no money)</button>':'')+'</div></div>';
       }).join('');
       const stops=Array.isArray(ride.routeStops)?ride.routeStops:[];
       const stopSummary=stops.length?'<small class="muted">Stops: '+stops.map(stop=>driveEscape(stop.name||'Stop')).join(' → ')+'</small>':'';
@@ -407,6 +407,13 @@
         await refresh();
         driveToast(result.alreadyFinalized?'Final fare is already saved.':'Final fare calculated and passenger shares updated.');
       }catch(error){driveToast(error.message);button.disabled=false;}
+    }));
+    $('assignedTrips').querySelectorAll('[data-bkash-switch]').forEach(button=>button.addEventListener('click',async()=>{
+      const demo=button.dataset.demo==='true';
+      if(!confirm(demo?'Enable academic bKash simulation? Confirm both parties understand that no real money is paid.':'Confirm the passenger requested bKash instead of cash, and you have not collected cash.'))return;
+      button.disabled=true;
+      try{const result=await driveRequest('/payments/'+encodeURIComponent(button.dataset.bkashSwitch)+'/switch-bkash',{method:'POST',body:JSON.stringify({demo})});driveToast(result.message);await refresh();}
+      catch(error){driveToast(error.message);button.disabled=false;}
     }));
     $('assignedTrips').querySelectorAll('[data-cash-response]').forEach(button=>button.addEventListener('click',async()=>{
       const payment=pendingCashPayments.find(item=>item.payment_id===button.dataset.cashPayment);

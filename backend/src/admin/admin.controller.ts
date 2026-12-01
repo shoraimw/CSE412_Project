@@ -415,12 +415,13 @@ export class AdminController {
     const { data, error } = await db
       .from('payments')
       .select('*,payer:profiles!payments_user_id_fkey(full_name,phone)')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
+      .in('status', ['pending','paid'])
+      .order('created_at', { ascending: false }).limit(200);
     if (error) throw new BadRequestException(error.message);
     // Ordinary ride cash collection stays with the assigned Driver.
     // If the Driver reports that cash was not received, surface the dispute here.
     return (data || []).filter(payment => {
+      if(payment.status==='paid')return true;
       const method=String(payment.method||'').toLowerCase();
       const cashDispute=method==='cash'&&Boolean(payment.ride_id)
         &&payment.gateway_payload?.cashCollection?.driverResponse==='not_received';

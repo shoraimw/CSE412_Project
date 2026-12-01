@@ -19,6 +19,7 @@
     }else if(status==='pending'&&['bkash','nagad'].includes(String(payment.method||'').toLowerCase())){
       view=['Awaiting Admin verification','warning','Your wallet Transaction ID has been submitted. A DRIVE administrator will verify it against the merchant account before marking this payment paid.'];
     }
+    if(payment.gateway_name==='demo')view=status==='paid'?['Demo Payment Successful','success','Academic simulation verified. No real money was transferred.']:['Demo payment pending','warning','Use a test transaction ID; do not transfer real money.'];
     $('paymentStatusBadge').className='pill '+view[1];
     $('paymentStatusBadge').textContent=status.replaceAll('_',' ');
     $('paymentStatusTitle').textContent=view[0];
@@ -35,12 +36,12 @@
         ['Receipt number',receipt.receiptNumber],
         ['Payment ID',receipt.paymentId],
         ['Paid at',driveDate(receipt.paidAt)],
-        ['Paid amount',Number(receipt.amount).toFixed(2)+' '+receipt.currency],
+        [receipt.gateway==='demo'?'Simulated amount (no real money)':'Paid amount',Number(receipt.amount).toFixed(2)+' '+receipt.currency],
         ['Fare in your display currency',driveMoney(receipt.baseAmountBDT)],
         ['Original fare (BDT)','৳'+Number(receipt.baseAmountBDT).toFixed(2)],
         ['Gateway settlement (BDT)',receipt.settlementAmountBDT==null?'—':'৳'+Number(receipt.settlementAmountBDT).toFixed(2)],
         ['Exchange rate',receipt.exchangeRate==null?'—':String(receipt.exchangeRate)],
-        ['Method',receipt.method],
+        ['Method',receipt.method+(receipt.gateway==='demo'?' · Academic demo only':'')],
         ['Provider reference',receipt.providerReference||'—'],
       ];
       $('receiptDetails').innerHTML=rows.map(([label,value])=>'<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(label)+'</strong><small>'+driveEscape(value)+'</small></div></div>').join('');
