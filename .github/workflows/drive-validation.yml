@@ -27,8 +27,11 @@ jobs:
       - name: Install root dependencies
         run: npm install --no-audit --no-fund
 
-      - name: Build, type-check, smoke-test and validate Cloudflare Worker
+      - name: Build and validate Vercel production output
         run: npm run build
+
+      - name: Check Vercel production handler syntax
+        run: npm run smoke
 
       - name: Validate frontend JavaScript syntax
         shell: bash
