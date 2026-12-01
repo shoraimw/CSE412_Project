@@ -52,13 +52,6 @@ async function runGatewayChat(model, input) {
       ...(Number.isFinite(Number(input.max_tokens)) ? { max_tokens: Number(input.max_tokens) } : {}),
       ...(Number.isFinite(Number(input.temperature)) ? { temperature: Number(input.temperature) } : {}),
       reasoning: { effort: 'none' },
-      providerOptions: {
-        gateway: {
-          only: ['bedrock'],
-          zeroDataRetention: true,
-          disallowPromptTraining: true,
-        },
-      },
     }),
   });
 
