@@ -247,19 +247,6 @@
     const hasReference=Boolean(currentPayment?.provider_reference);
     const needsIntent=!currentPayment?.id;
     const cash=currentPayment?.gateway_payload?.cashCollection||{};
-    if(wallet&&currentPayment?.gateway_name==='demo'){
-      $('paymentWalletDetails').hidden=false;
-      $('copyWalletNumber').hidden=true;
-      $('paymentWalletText').textContent='Academic bKash simulation only. Do not transfer any real money.';
-      $('paymentReferenceWrap').hidden=hasReference;
-      $('paymentReference').required=!hasReference;
-      $('paymentReference').placeholder='DEMO-ABC123';
-      $('paymentSubmit').hidden=hasReference;
-      $('paymentSubmit').disabled=false;
-      $('paymentSubmit').textContent='Verify demo payment';
-      $('paymentMessage').textContent=hasReference?'Demo payment verified — no money transferred.':'Enter a unique test ID starting with DEMO- (at least 6 characters after the prefix).';
-      return;
-    }
     $('paymentReference').placeholder='Paste your '+walletName+' Transaction ID';
     $('paymentWalletDetails').hidden=!wallet;
     $('copyWalletNumber').hidden=!wallet;
@@ -374,7 +361,6 @@
         $('paymentReferenceWrap').hidden=true;
         $('paymentSubmit').hidden=true;
         $('paymentMessage').textContent=result.message||'Transaction ID submitted. Waiting for manual admin verification.';
-        if(result.payment?.status==='paid'&&result.payment?.gateway_name==='demo')driveToast('Demo Payment Successful — no real money transferred.');
         $('paymentMessage').className='message warning';
         await load();
       }
@@ -447,7 +433,7 @@
     try{rides=await driveRequest('/rides/my-bookings');}catch(error){$('activeRides').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';}
     currentRides=Array.isArray(rides)?rides:[];
     try{notifications=await driveRequest('/notifications');}catch{}
-    try{const result=await driveRequest('/payments/me');if(Array.isArray(result)){payments=result;for(const payment of payments){if(knownPaymentStatuses.has(payment.id)&&knownPaymentStatuses.get(payment.id)!=='paid'&&payment.status==='paid')driveToast(payment.gateway_name==='demo'?'Demo Payment Successful — no real money transferred.':'Payment Successful — '+driveMoney(payment.amount));knownPaymentStatuses.set(payment.id,payment.status);}}}catch{/* Preserve the last known payment state during transient errors. */}
+    try{const result=await driveRequest('/payments/me');if(Array.isArray(result)){payments=result;for(const payment of payments){if(knownPaymentStatuses.has(payment.id)&&knownPaymentStatuses.get(payment.id)!=='paid'&&payment.status==='paid')driveToast('Payment Successful — '+driveMoney(payment.amount));knownPaymentStatuses.set(payment.id,payment.status);}}}catch{/* Preserve the last known payment state during transient errors. */}
     syncMandatoryPayment(rides);
     let sharedRides=[],myReviews=[],supportCases=[];
     try{sharedRides=await driveRequest('/rides/shared');if(!Array.isArray(sharedRides))sharedRides=[];}catch{}
@@ -596,7 +582,7 @@
         :payment.status;
       const receiptAction=payment.status==='paid'?miniButton('View receipt','data-payment-result',payment.id):miniButton('View status','data-payment-result',payment.id);
       const amountText=payment.currency==='BDT'?driveMoney(payment.amount):Number(payment.amount).toFixed(2)+' '+payment.currency;
-      return item(amountText+' · '+payment.method+(payment.gateway_name==='demo'?' · DEMO (no real money)':''),meta,status,refAction+receiptAction);
+      return item(amountText+' · '+payment.method,meta,status,refAction+receiptAction);
     }).join(''):'<div class="empty-state">No payments yet. Eligible trips can be paid from the trip list.</div>';
     $('paymentHistory').querySelectorAll('[data-reference]').forEach(button=>button.addEventListener('click',()=>{
       const payment=payments.find(p=>p.id===button.dataset.reference);const ride=rides.find(r=>r.rideId===payment?.ride_id);openPayment(ride,payment);
