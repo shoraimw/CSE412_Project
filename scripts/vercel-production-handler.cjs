@@ -115,7 +115,6 @@ async function bootstrap() {
     drivePaymentWebhookSecret: process.env.DRIVE_PAYMENT_WEBHOOK_SECRET || '',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
-    driveNagadNumber: process.env.DRIVE_NAGAD_NUMBER || '',
     ai: vercelAiGateway,
     nodeEnv: 'production',
   });
