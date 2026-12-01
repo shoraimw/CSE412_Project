@@ -147,7 +147,7 @@ export class PaymentsService {
     if(!/^[A-Za-z0-9_-]{6,64}$/.test(clean))throw new BadRequestException('Enter a valid 6–64 character transaction ID.');
     const {data,error}=await this.db(token).rpc('drive_submit_payment_reference',{p_payment_id:paymentId,p_reference:clean});
     if(error||!data)throw new BadRequestException(error?.message||'Transaction reference could not be submitted.');
-    return {payment:data,message:data.gateway_name==='demo'&&data.status==='paid'?'Demo Payment Successful — no real money transferred.':'Transaction ID submitted. Your payment remains pending until a DRIVE administrator verifies it in the merchant account.'};
+    return {payment:data,message:'Transaction ID submitted. Your payment remains pending until a DRIVE administrator verifies it in the bKash merchant account.'};
   }
 
   async switchCashToBkash(token:string,paymentId:string,demo:unknown){
@@ -231,7 +231,7 @@ export class PaymentsService {
     return {
       receiptNumber:data.receipt_number,paymentId:data.id,paidAt:data.paid_at||data.updated_at,
       amount:Number(data.amount),currency:data.currency,baseAmountBDT:Number(data.base_amount_bdt||data.amount),
-      exchangeRate:data.exchange_rate?Number(data.exchange_rate):1,settlementAmountBDT:data.gateway_name==='demo'?null:(data.gateway_amount_bdt?Number(data.gateway_amount_bdt):Number(data.amount)),
+      exchangeRate:data.exchange_rate?Number(data.exchange_rate):1,settlementAmountBDT:data.gateway_amount_bdt==null?Number(data.amount):Number(data.gateway_amount_bdt),
       gateway:data.gateway_name||'manual',method:data.method,providerReference:data.provider_reference||null,
       rideId:data.ride_id,rentalBookingId:data.rental_booking_id,status:data.status,
     };
