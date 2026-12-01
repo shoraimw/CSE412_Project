@@ -333,11 +333,11 @@ export class PaymentsService {
   }
 
   async switchCashToBkash(token:string,paymentId:string,demo:unknown){
-    if(typeof demo!=='boolean')throw new BadRequestException('Specify whether this is a demo payment.');
-    if(!demo&&!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The real bKash merchant number is not configured. Use the clearly labeled academic demo only if no money will be transferred.');
-    const {data,error}=await this.db(token).rpc('drive_switch_cash_to_bkash',{p_payment_id:paymentId,p_demo:demo});
+    if(demo!==false)throw new BadRequestException('Demo payments are disabled. Only real bKash transfers can be submitted for manual verification.');
+    if(!getDriveRuntimeConfig().driveBkashNumber)throw new ServiceUnavailableException('The real bKash receiving number is not configured.');
+    const {data,error}=await this.db(token).rpc('drive_switch_cash_to_bkash',{p_payment_id:paymentId,p_demo:false});
     if(error||!data)throw new BadRequestException(error?.message||'Payment method could not be changed.');
-    return {payment:data,message:demo?'Demo bKash enabled — no money should be transferred.':'Payment method changed to bKash. The passenger must submit the real transaction ID.'};
+    return {payment:data,message:'Payment method changed to bKash. The passenger must submit the real transaction ID for administrator verification.'};
   }
 
   async driverCashPayments(userId:string,token:string){
