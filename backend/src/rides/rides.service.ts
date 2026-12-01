@@ -789,6 +789,8 @@ export class RidesService{
   const ride=await this.get(userId,token,id);
   if(ride.driver_id!==userId||ride.status!=='completed')throw new BadRequestException('Only the assigned driver can finalize a completed trip.');
 
+  // The database now records booking fare atomically on completion.
+  if(ride.actualFare!=null)return {rideId:id,actualFare:Number(ride.actualFare),breakdown:ride.actualFareBreakdown||{},alreadyFinalized:true};
   // Use the server-calculated booking fare as the final payable amount.
   // This keeps the academic demo deterministic and avoids making payment
   // depend on GPS distance, geofence arrival or the time the demo is run.
