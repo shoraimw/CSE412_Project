@@ -244,10 +244,10 @@ export class AssistantService {
   async voiceChat(userId: string, token: string, dto: AssistantVoiceDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
-      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API Worker yet.');
+      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API yet.');
     }
     const audio = String(dto.audioBase64 || '').trim();
-    if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+    if (audio.length < 100 || audio.length > 3600000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
       throw new BadRequestException('Please record an audio message up to 3 minutes long and try again.');
     }
 
@@ -259,6 +259,7 @@ export class AssistantService {
     const whisperPrompt = 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.';
     const runWhisper = (language?: string, withContext = true, model = '@cf/openai/whisper-large-v3-turbo') => runtime.ai!.run(model, {
       audio,
+      mediaType: dto.mediaType || 'audio/webm',
       task: 'transcribe',
       ...(language && language !== 'auto' ? { language } : {}),
       ...(withContext ? { condition_on_previous_text: false, initial_prompt: whisperPrompt } : {}),
@@ -388,7 +389,7 @@ export class AssistantService {
   async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto', currentLocation?: AssistantCurrentLocationDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
-      throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
+      throw new ServiceUnavailableException('DRIVE AI is not configured on the API yet.');
     }
     if (!messages.length || messages[messages.length - 1].role !== 'user') {
       throw new BadRequestException('Send a new customer message to continue the conversation.');
