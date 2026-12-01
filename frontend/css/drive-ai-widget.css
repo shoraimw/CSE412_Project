@@ -90,3 +90,18 @@
 .assistant-voice-controls #assistantUseLocation{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
 .assistant-voice-controls #assistantUseLocation.location-ready{border-color:#b8d8c3;background:#f0f8f2;color:#176a37}
 .assistant-voice-controls #assistantUseLocation:disabled{opacity:.6;cursor:wait}
+
+
+/* Moveable launcher: dragging must not scroll the page or trigger the chat. */
+.drive-ai-widget{width:max-content;max-width:calc(100vw - 24px)}
+.drive-ai-launcher{touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;cursor:grab}
+.drive-ai-launcher:hover{transform:none}
+.drive-ai-dragging .drive-ai-launcher{cursor:grabbing;transition:none}
+.drive-ai-dragging .drive-ai-robot{animation:none}
+.drive-ai-panel{z-index:2}
+@media(max-width:760px){
+  .drive-ai-widget{bottom:calc(68px + env(safe-area-inset-bottom))}
+  .drive-ai-launcher{padding:7px;min-width:58px;min-height:58px;justify-content:center}
+  .drive-ai-launcher .drive-ai-sign{display:none}
+  .drive-ai-launcher .drive-ai-robot{width:54px;height:56px;transform:scale(.86)}
+}
