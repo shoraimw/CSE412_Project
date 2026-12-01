@@ -14,25 +14,21 @@ export class PaymentsService {
   paymentMethods(){
     const config=getDriveRuntimeConfig();
     const bkashNumber=String(config.driveBkashNumber||'').replace(/\s+/g,'');
-    const nagadNumber=String(config.driveNagadNumber||'').replace(/\s+/g,'');
     return {
       currency:'BDT',
-      demoOnly:!bkashNumber&&!nagadNumber,
+      demoOnly:!bkashNumber,
       walletAccounts:{
         bkash:{label:'bKash',number:bkashNumber,accountType:'Personal/Merchant',configured:Boolean(bkashNumber),demoOnly:!bkashNumber},
-        nagad:{label:'Nagad',number:nagadNumber,accountType:'Merchant',configured:Boolean(nagadNumber),demoOnly:!nagadNumber},
       },
       rideMethods:[
         {id:'bkash',label:'bKash'},
-        {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash Upon Arrival'},
       ],
       methods:[
         {id:'bkash',label:'bKash'},
-        {id:'nagad',label:'Nagad'},
         {id:'cash',label:'Cash on Arrival'},
       ],
-      notice:'bKash and Nagad transfers are manually verified by a DRIVE administrator. Cash is confirmed by the assigned driver.',
+      notice:'bKash transfers are manually verified by a DRIVE administrator. Cash is confirmed by the assigned driver.',
     };
   }
 
@@ -68,16 +64,16 @@ export class PaymentsService {
       quoteId:'quote_'+randomUUID(),rideId:rideId||null,
       originalAmount:Number(amountBDT.toFixed(2)),originalCurrency:'BDT',
       convertedAmount:converted,currency,exchangeRate:rate,rateFetchedAt:rates.fetchedAt,
-      gateway:'SSLCOMMERZ',gatewaySupported:GATEWAY_CURRENCIES.includes(currency),
+      gateway:'manual',gatewaySupported:false,
       gatewaySettlementCurrency:'BDT',status:'quote_only',paymentCollected:false,
-      message:'Indicative conversion only. SSLCOMMERZ applies its own conversion rate at checkout; the final BDT settlement amount may differ.',
+      message:'Indicative display conversion only. All DRIVE payments are settled manually in BDT through bKash or Cash.',
     };
   }
 
   async createIntent(userId:string,token:string,dto:CreatePaymentIntentDto,email?:string){
     if(Boolean(dto.rideId)===Boolean(dto.rentalBookingId))throw new BadRequestException('Provide exactly one rideId or rentalBookingId.');
-    if(dto.rideId&&!['bkash','nagad','cash'].includes(String(dto.method).toLowerCase())){
-      throw new BadRequestException('Ride payments support bKash, Nagad or Cash Upon Arrival.');
+    if(!['bkash','cash'].includes(String(dto.method).toLowerCase())){
+      throw new BadRequestException('DRIVE accepts only manual bKash or Cash Upon Arrival payments.');
     }
     const db=this.db(token);
     let baseAmount=0,rideId:string|null=null,rentalBookingId:string|null=null,paymentPurpose:'ride_fare'|'cancellation_fee'='ride_fare',rideRequest:any=null;
@@ -122,8 +118,8 @@ export class PaymentsService {
 
     const runtime=getDriveRuntimeConfig();
     if(dto.method==='bkash'&&!runtime.driveBkashNumber)throw new ServiceUnavailableException('The bKash payment number is not configured yet. Add DRIVE_BKASH_NUMBER to the Vercel production environment before collecting bKash payments.');
-    if(dto.method==='nagad'&&!runtime.driveNagadNumber)throw new ServiceUnavailableException('The Nagad merchant number is not configured yet. Add DRIVE_NAGAD_NUMBER to the Vercel production environment before collecting Nagad payments.');
-    if(dto.method!=='card'&&dto.currency!=='BDT')throw new BadRequestException('Cash, bKash and Nagad payments settle in BDT. Select BDT for payment checkout; other currencies are display estimates.');
+    
+    if(dto.currency!=='BDT')throw new BadRequestException('Manual bKash and cash payments settle in BDT. Select BDT for payment; other currencies are display estimates.');
 
     if(dto.method==='card'){
       const config=getDriveRuntimeConfig();
@@ -174,7 +170,7 @@ export class PaymentsService {
       }
     }
 
-    if(dto.currency!=='BDT')throw new BadRequestException('Cash, bKash and Nagad manual settlement is BDT-only. Choose SSLCOMMERZ for supported foreign-currency checkout.');
+    if(dto.currency!=='BDT')throw new BadRequestException('Manual bKash and cash settlement is BDT-only. Other currencies are display estimates.');
     const method=dto.method;
     const {data,error}=await db.from('payments').insert({
       user_id:userId,ride_id:rideId,rental_booking_id:rentalBookingId,
@@ -192,7 +188,7 @@ export class PaymentsService {
       exchangeRate:1,paymentCollected:false,gatewayConfigured:method==='cash',
       message:method==='cash'
         ?(rideId?(paymentPurpose==='cancellation_fee'?'Cash cancellation fee recorded. Pay the assigned Driver; the Driver must confirm receipt.':'Cash Upon Arrival selected. Pay the assigned Driver directly when the trip ends; the Driver must confirm receipt.'):'Cash payment recorded as pending. The rental owner must confirm receipt.')
-        :(paymentPurpose==='cancellation_fee'?'Submit your bKash transaction reference for the cancellation fee. An administrator will verify it manually.':'Submit your bKash/Nagad transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.'),
+        :(paymentPurpose==='cancellation_fee'?'Submit your bKash transaction reference for the cancellation fee. An administrator will verify it manually.':'Submit your bKash transaction reference. An administrator must verify it in the merchant account; no money is collected automatically.'),
     };
   }
 
