@@ -257,7 +257,7 @@ export class AssistantService {
     let transcription: any;
     const requestedLanguage = String(dto.language || 'auto').toLowerCase();
     const whisperPrompt = 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.';
-    const runWhisper = (language?: string, withContext = true, model = '@cf/openai/whisper-large-v3-turbo') => runtime.ai!.run(model, {
+    const runWhisper = (language?: string, withContext = true, model = 'openai/gpt-transcribe') => runtime.ai!.run(model, {
       audio,
       mediaType: dto.mediaType || 'audio/webm',
       task: 'transcribe',
@@ -274,7 +274,7 @@ export class AssistantService {
       } catch (minimalError) {
         console.warn('DRIVE AI minimal Whisper retry failed; trying the standard Whisper model:', minimalError);
         try {
-          transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
+          transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, 'openai/gpt-transcribe');
         } catch (fallbackError) {
           console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
           throw new ServiceUnavailableException('Voice transcription is temporarily unavailable. Please try recording again, or use the message box.');
@@ -294,7 +294,7 @@ export class AssistantService {
       }
       if (!transcriptText) {
         try {
-          const fallback: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
+          const fallback: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, 'openai/gpt-transcribe');
           const fallbackText = String(fallback?.text || fallback?.transcription_info?.text || '').trim();
           if (fallbackText) transcription = fallback, transcriptText = fallbackText;
         } catch (fallbackError) {
