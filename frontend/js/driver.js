@@ -300,7 +300,7 @@
     pendingCancellationRequests=Array.isArray(cancellations)?cancellations:[];
     pendingCashPayments=Array.isArray(cashPayments)?cashPayments:[];
     for(const payment of pendingCashPayments){
-      if(payment.customer_reported_paid===true&&payment.driver_response!=='not_received'&&!seenCashPaidReports.has(payment.payment_id)){
+      if(payment.customer_reported_paid===true&&!['not_received','cash_paid','digital_paid','digital_demo_paid','digital_pending'].includes(payment.driver_response)&&!seenCashPaidReports.has(payment.payment_id)){
         seenCashPaidReports.add(payment.payment_id);
         driveToast('Passenger says cash was paid. Please confirm whether you received it.');
       }
@@ -350,8 +350,8 @@
         if(payment.driver_response==='not_received'){
           return '<div class="message warning">You reported that '+passenger+' did not hand over '+amount+'. DRIVE Admin has been notified; the payment remains under review.</div>';
         }
-        if(payment.driver_response==='cash_paid'||payment.driver_response==='digital_paid'){
-          return '<div class="message success"><strong>Payment Successful</strong><br>'+passenger+' · '+amount+' · '+(payment.driver_response==='cash_paid'?'Cash received':'Digital payment verified')+'</div>';
+        if(['cash_paid','digital_paid','digital_demo_paid'].includes(payment.driver_response)){
+          return '<div class="message success"><strong>'+(payment.driver_response==='digital_demo_paid'?'Demo Payment Successful':'Payment Successful')+'</strong><br>'+passenger+' · '+amount+' · '+(payment.driver_response==='cash_paid'?'Cash received':payment.driver_response==='digital_demo_paid'?'Simulation only — no money transferred':'Digital payment verified')+'</div>';
         }
         if(payment.driver_response==='digital_pending'){
           return '<div class="message warning"><strong>Digital payment pending</strong><br>'+passenger+' · '+amount+' · Waiting for verification.</div>';
