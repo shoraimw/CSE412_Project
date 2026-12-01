@@ -350,12 +350,15 @@
         if(payment.driver_response==='not_received'){
           return '<div class="message warning">You reported that '+passenger+' did not hand over '+amount+'. DRIVE Admin has been notified; the payment remains under review.</div>';
         }
-        if(payment.customer_reported_paid===true){
-          return '<div class="message warning"><strong>Cash confirmation required</strong><br>'+passenger+' says '+amount+' was paid. Did you receive the cash?'+
-            '<div class="row-actions" style="margin-top:8px"><button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="received">Yes, received</button>'+
-            '<button class="button-mini danger" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="not_received">No, not received</button></div></div>';
+        if(payment.driver_response==='cash_paid'||payment.driver_response==='digital_paid'){
+          return '<div class="message success"><strong>Payment Successful</strong><br>'+passenger+' · '+amount+' · '+(payment.driver_response==='cash_paid'?'Cash received':'Digital payment verified')+'</div>';
         }
-        return '<div class="message warning">Cash due from '+passenger+': '+amount+'. Waiting for the passenger to confirm that cash was handed over.</div>';
+        if(payment.driver_response==='digital_pending'){
+          return '<div class="message warning"><strong>Digital payment pending</strong><br>'+passenger+' · '+amount+' · Waiting for verification.</div>';
+        }
+        return '<div class="message warning"><strong>Cash collection required</strong><br>'+passenger+' · '+amount+(payment.customer_reported_paid===true?' · Passenger reported cash paid.':' · Collect cash directly from the passenger.')+
+          '<div class="row-actions" style="margin-top:8px"><button class="button-mini dark" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="received">Confirm Cash Received</button>'+
+          (payment.customer_reported_paid===true?'<button class="button-mini danger" data-cash-payment="'+driveEscape(payment.payment_id)+'" data-cash-response="not_received">Cash Not Received</button>':'')+'</div></div>';
       }).join('');
       const stops=Array.isArray(ride.routeStops)?ride.routeStops:[];
       const stopSummary=stops.length?'<small class="muted">Stops: '+stops.map(stop=>driveEscape(stop.name||'Stop')).join(' → ')+'</small>':'';
@@ -417,7 +420,7 @@
         const result=received
           ?await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-received',{method:'POST'})
           :await driveRequest('/payments/'+encodeURIComponent(payment.payment_id)+'/cash-not-received',{method:'POST',body:JSON.stringify({note})});
-        driveToast(result.message||(received?'Cash receipt confirmed.':'DRIVE Admin has been notified.'));
+        driveToast(received?'Payment Successful — cash receipt confirmed.':(result.message||'DRIVE Admin has been notified.'));
         await refresh();
       }catch(error){driveToast(error.message);button.disabled=false;}
     }));
