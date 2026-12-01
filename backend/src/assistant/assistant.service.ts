@@ -21,7 +21,7 @@ type ModelMessage = {
   name?: string;
 };
 
-const MODEL = '@cf/zai-org/glm-4.7-flash';
+const MODEL = 'zai/glm-4.7-flash';
 const MAX_TOOL_ROUNDS = 3;
 const MAX_TOOL_CALLS = 4;
 const VOICE_LANGUAGE_NAMES: Record<string, string> = {
