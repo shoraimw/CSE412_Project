@@ -539,7 +539,7 @@
       if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
-    if (blob.size > 5 * 1024 * 1024) {
+    if (blob.size > 2.5 * 1024 * 1024) {
       status.textContent = 'That voice message is too large. Please record for up to 3 minutes and try again.';
       status.className = 'assistant-input-note error';
       input.disabled = false;
@@ -572,6 +572,7 @@
         body: JSON.stringify({
           messages: history.slice(-11),
           audioBase64,
+          mediaType: blob.type || 'audio/webm',
           language: voiceLanguage?.value || 'auto',
           ...(freshCurrentLocation() ? { currentLocation: freshCurrentLocation() } : {}),
         })
@@ -684,7 +685,7 @@
       });
       const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
       const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported?.(type));
-      const recorderOptions = { audioBitsPerSecond: 48000 };
+      const recorderOptions = { audioBitsPerSecond: 32000 };
       if (mimeType) recorderOptions.mimeType = mimeType;
       mediaRecorder = new MediaRecorder(mediaStream, recorderOptions);
       recordingChunks = [];
