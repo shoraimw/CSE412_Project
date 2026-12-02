@@ -36,7 +36,7 @@ const VOICE_LANGUAGE_NAMES: Record<string, string> = {
 
 function isTerminalAiProviderError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
-  return /GEMINI_API_KEY is not configured|Gemini (?:API|transcription) request failed.*\\b(?:400|401|403|404|429)\\b|API_KEY_INVALID|API key not valid|RESOURCE_EXHAUSTED|quota exceeded/i.test(message);
+  return /GEMINI_API_KEY is not configured|Gemini (?:API|transcription) request failed.*\b(?:400|401|403|404|429)\b|API_KEY_INVALID|API key not valid|RESOURCE_EXHAUSTED|quota exceeded/i.test(message);
 }
 
 function aiProviderUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
