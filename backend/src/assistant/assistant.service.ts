@@ -43,7 +43,7 @@ function isTerminalAiGatewayError(error: unknown): boolean {
 
 function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
   const message = error instanceof Error ? error.message : String(error || '');
-  if (/customer_verification_required|valid credit card on file/i.test(message)) {
+  if (/customer_verification_required|valid credit card on file|to use free ai gateway credit|add a credit card/i.test(message)) {
     return 'DRIVE AI is waiting for Vercel AI Gateway account verification. Add a valid payment method in your Vercel AI Gateway settings to unlock eligible free credits, then try again: ' + AI_GATEWAY_PAYMENT_SETUP_URL + ' Usage beyond any free credits may be billed.';
   }
   if (/insufficient_funds|quota_for_entity_exceeded/i.test(message)) {
