@@ -14,6 +14,7 @@ export class SafetyContactDto {
 export class SafetySettingsDto {
   @IsOptional() @IsBoolean() womenSafetyEnabled?: boolean;
   @IsOptional() @IsBoolean() preferVerifiedDrivers?: boolean;
+  @IsOptional() @IsBoolean() autoShareLocation?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)
   trustedContacts?: SafetyContactDto[];
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)
