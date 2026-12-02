@@ -1,5 +1,4 @@
 import { BadRequestException,ForbiddenException,Injectable,NotFoundException,ServiceUnavailableException, Inject } from '@nestjs/common';
-import {createHash,randomBytes} from 'crypto';
 import {DatabaseService} from '../database/database.service';
 import {FareService} from '../fare/fare.service';
 import {RoutesService} from '../routes/routes.service';
