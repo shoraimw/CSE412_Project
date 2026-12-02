@@ -70,20 +70,32 @@
     try{
       if(!window.supabase?.createClient)throw new Error('Google sign-in library could not be loaded. Refresh and try again.');
       const config=await driveRequest('/auth/config');
+      if(!config?.url||!config?.anonKey)throw new Error('Supabase Auth configuration is missing.');
+      // Explicitly use first-party browser storage on both the login and callback pages.
+      const storage=window.localStorage;
+      const storageKey='drive-supabase-auth';
       const client=window.supabase.createClient(config.url,config.anonKey,{
         auth:{
+          storage,
+          storageKey,
           persistSession:true,
           autoRefreshToken:false,
-          detectSessionInUrl:true,
-          flowType:'pkce',
-          storageKey:'drive-supabase-auth'
+          detectSessionInUrl:false,
+          flowType:'pkce'
         }
       });
       const {data,error}=await client.auth.signInWithOAuth({
         provider:'google',
-        options:{redirectTo:location.origin+'/oauth-callback.html',skipBrowserRedirect:true,queryParams:{access_type:'offline',prompt:'select_account'}}
+        options:{redirectTo:new URL('/oauth-callback.html',location.origin).href,skipBrowserRedirect:true,queryParams:{access_type:'offline',prompt:'select_account'}}
       });
       if(error||!data?.url)throw new Error(error?.message||'Google sign-in could not be started.');
+      // Fail here rather than sending the user to Google if this browser did not
+      // persist the verifier needed to complete the PKCE exchange.
+      const verifierKey=storageKey+'-code-verifier';
+      if(!storage.getItem(verifierKey))throw new Error('Your browser did not save the secure Google sign-in verifier. Enable site storage for DRIVE and try again.');
+      storage.setItem('drive-oauth-origin',location.origin);
+      storage.setItem('drive-oauth-storage-key',storageKey);
+      storage.setItem('drive-oauth-started-at',String(Date.now()));
       location.assign(data.url);
     }catch(error){setMessage(error.message,'error');googleButton.disabled=false;}
   });
