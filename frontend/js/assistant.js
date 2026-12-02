@@ -129,6 +129,10 @@
     });
   }
 
+  function isGatewayBillingBlocked(message) {
+    return /to use free ai gateway credit|add a credit card|vercel ai gateway account verification/i.test(String(message || ''));
+  }
+
   function updateVoiceModeUI() {
     if (voiceStopButton) voiceStopButton.hidden = !voiceModeEnabled;
     if (micButton) micButton.title = voiceModeEnabled ? 'Record or stop the current voice message' : 'Start voice conversation';
@@ -517,6 +521,11 @@
       thinking.remove();
       history = historyBeforeRequest;
       const reply = error.message || 'DRIVE AI is temporarily unavailable. Please try again.';
+      if (isGatewayBillingBlocked(reply)) {
+        voiceModeEnabled = false;
+        window.speechSynthesis?.cancel();
+        updateVoiceModeUI();
+      }
       appendMessage('assistant', reply);
       status.textContent = reply;
       status.className = 'assistant-input-note error';
@@ -628,6 +637,11 @@
     } catch (error) {
       thinking.remove();
       const message = error.message || 'Voice transcription is temporarily unavailable.';
+      if (isGatewayBillingBlocked(message)) {
+        voiceModeEnabled = false;
+        window.speechSynthesis?.cancel();
+        updateVoiceModeUI();
+      }
       appendMessage('assistant', message);
       status.textContent = message;
       status.className = 'assistant-input-note error';
