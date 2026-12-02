@@ -19,7 +19,7 @@ function gatewayToken() {
   return token;
 }
 
-async function readGatewayResponse(response) {
+async function readGatewayResponse(response, provider = 'AI Gateway') {
   const raw = await response.text();
   let payload = {};
   try {
@@ -30,9 +30,35 @@ async function readGatewayResponse(response) {
 
   if (!response.ok) {
     const detail = payload?.error?.message || payload?.message || 'AI Gateway request failed.';
-    throw new Error('AI Gateway request failed (' + response.status + '): ' + String(detail).slice(0, 500));
+    throw new Error(provider + ' request failed (' + response.status + '): ' + String(detail).slice(0, 500));
   }
   return payload;
+}
+
+async function runGeminiChat(input) {
+  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
+
+  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + apiKey,
+      'Content-Type': 'application/json',
+    },
+    signal: AbortSignal.timeout(45000),
+    body: JSON.stringify({
+      model: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
+      messages: input.messages,
+      ...(Array.isArray(input.tools) && input.tools.length ? { tools: input.tools } : {}),
+      ...(input.tool_choice ? { tool_choice: input.tool_choice } : {}),
+      ...(typeof input.parallel_tool_calls === 'boolean' ? { parallel_tool_calls: input.parallel_tool_calls } : {}),
+      ...(Number.isFinite(Number(input.max_tokens)) ? { max_tokens: Number(input.max_tokens) } : {}),
+      ...(Number.isFinite(Number(input.temperature)) ? { temperature: Number(input.temperature) } : {}),
+      reasoning_effort: 'low',
+    }),
+  });
+
+  return readGatewayResponse(response, 'Gemini API');
 }
 
 async function runGatewayChat(model, input) {
@@ -96,6 +122,9 @@ const vercelAiGateway = {
   run(model, input) {
     if (input?.task === 'transcribe' || String(model).toLowerCase().includes('whisper')) {
       return runGatewayTranscription(input || {});
+    }
+    if (process.env.GEMINI_API_KEY) {
+      return runGeminiChat(input || {});
     }
     return runGatewayChat(model, input || {});
   },
