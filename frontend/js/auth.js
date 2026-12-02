@@ -1,4 +1,16 @@
 (() => {
+  // Accessible show/hide controls for password fields on all authentication screens.
+  document.querySelectorAll('[data-password-toggle]').forEach(toggle => {
+    const input = document.getElementById(toggle.dataset.target);
+    if (!input) return;
+    toggle.addEventListener('click', () => {
+      const showPassword = input.type === 'password';
+      input.type = showPassword ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', String(showPassword));
+      toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+      input.focus({ preventScroll: true });
+    });
+  });
   const loginForm = document.getElementById('loginForm');
   const registerForm = document.getElementById('registerForm');
   const message = document.getElementById('authMessage');
