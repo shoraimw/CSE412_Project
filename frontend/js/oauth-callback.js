@@ -6,40 +6,54 @@
     if(query.get('error_description')||query.get('error')){
       throw new Error(query.get('error_description')||query.get('error'));
     }
+    if(!query.get('code'))throw new Error('Google did not return an authorization code. Return to login and start again.');
     if(!window.supabase?.createClient)throw new Error('Google sign-in library could not be loaded.');
 
     const config=await driveRequest('/auth/config');
-    // Handle the PKCE callback explicitly so the authorization code is exchanged
-    // before DRIVE sends either token to its backend.
+    // Let Supabase process the PKCE callback during client initialization.
+    // Do not manually exchange the code while the client is recovering storage.
     const client=window.supabase.createClient(config.url,config.anonKey,{
-      auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,flowType:'pkce'}
+      auth:{
+        persistSession:true,
+        autoRefreshToken:false,
+        detectSessionInUrl:true,
+        flowType:'pkce'
+      }
     });
 
-    let session=null;
-    const code=query.get('code');
-    if(code){
-      const {data,error}=await client.auth.exchangeCodeForSession(code);
-      if(error)throw new Error(error.message||'Google authorization code could not be exchanged. Please try again.');
-      session=data.session;
-    }else{
-      const {data,error}=await client.auth.getSession();
-      if(error)throw new Error(error.message||'Google sign-in session could not be read.');
-      session=data.session;
+    const initialization=await client.auth.initialize();
+    if(initialization?.error){
+      throw new Error(
+        'Supabase could not exchange the Google sign-in code: '+
+        (initialization.error.message||'PKCE verification failed')+
+        '. Start a fresh Google sign-in in this same browser.'
+      );
     }
 
+    const {data,error}=await client.auth.getSession();
+    if(error)throw new Error('Supabase session could not be read: '+error.message);
+    const session=data?.session;
     const accessToken=session?.access_token;
     const refreshToken=session?.refresh_token;
+
     if(typeof accessToken!=='string'||accessToken.length<20||
        typeof refreshToken!=='string'||refreshToken.length<20){
-      throw new Error('Google sign-in did not return a complete Supabase session. Return to login and try again.');
+      throw new Error(
+        'Supabase completed the callback but did not provide both session tokens. '+
+        'Please start a fresh Google sign-in in this same browser tab. Do not reuse or refresh an old callback URL.'
+      );
     }
+
+    // Remove the single-use authorization code from the visible URL/history.
+    history.replaceState({},document.title,location.pathname);
 
     const payload=await driveRequest('/auth/oauth-session',{
       method:'POST',
       body:JSON.stringify({accessToken,refreshToken})
     });
-    if(typeof payload.accessToken!=='string'||typeof payload.refreshToken!=='string'){
-      throw new Error('DRIVE could not create your application session. Please try again.');
+    if(typeof payload.accessToken!=='string'||payload.accessToken.length<20||
+       typeof payload.refreshToken!=='string'||payload.refreshToken.length<20){
+      throw new Error('DRIVE could not create a complete application session. Please try again.');
     }
 
     driveStoreSession(payload);
