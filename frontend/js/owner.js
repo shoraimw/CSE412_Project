@@ -2,31 +2,55 @@
   if (!driveRequireAuth('owner.html')) return;
   const $=id=>document.getElementById(id);
   const statusClass=s=>['approved','active','completed'].includes(s)?'success':['pending'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
+  async function openOwnerWorkspace(){
+    $('ownerApplication').hidden=true;
+    $('ownerConsole').hidden=false;
+    $('ownerStatus').textContent='Partner workspace';
+    $('ownerStatus').className='pill success';
+    await refresh();
+  }
   async function load(){
     try{
       const user=await driveRequest('/users/me');
-      if(user.role==='passenger'){await showApplication();return;}
-      if(!['vehicle_owner','admin'].includes(user.role)){ $('ownerStatus').textContent='Owner access required';$('ownerStatus').className='pill danger';return;}
-      $('ownerApplication').hidden=true;$('ownerConsole').hidden=false;$('ownerStatus').textContent='Partner workspace';$('ownerStatus').className='pill success';
-      await refresh();
-    }catch(error){$('ownerStatus').textContent='Unable to load';}
-  }
-  async function showApplication(){
-    $('ownerApplication').hidden=false;$('ownerConsole').hidden=true;
-    try{
-      const app=await driveRequest('/owners/application');
-      if(app){
-        $('ownerApplicationState').innerHTML='<div class="list-item"><div><strong>Application status</strong><small>'+driveEscape(app.rejection_reason||'Submitted '+driveDate(app.created_at))+'</small></div><span class="pill '+statusClass(app.status)+'">'+driveEscape(app.status)+'</span></div>';
-        if(app.status==='pending'){
-          $('ownerApplyForm').hidden=true;$('ownerDocumentsForm').hidden=false;
-          await loadOwnerDocuments();
-        } else if(app.status==='approved') {
-          $('ownerApplyForm').hidden=true;$('ownerDocumentsForm').hidden=true;
-        } else {
-          $('ownerApplyForm').hidden=false;$('ownerDocumentsForm').hidden=true;
-        }
+      if(['passenger','driver'].includes(user.role)){
+        const application=await driveRequest('/owners/application');
+        if(application?.status==='approved'){await openOwnerWorkspace();return;}
+        await showApplication(user.role,application);
+        return;
       }
-    }catch(error){$('ownerApplyMessage').textContent=error.message;}
+      if(['vehicle_owner','admin'].includes(user.role)){
+        await openOwnerWorkspace();
+        return;
+      }
+      $('ownerStatus').textContent='Owner access required';
+      $('ownerStatus').className='pill danger';
+    }catch(error){
+      $('ownerStatus').textContent='Unable to load';
+      $('ownerStatus').className='pill danger';
+      $('ownerApplyMessage').textContent=error.message||'Unable to load Vehicle Owner access.';
+    }
+  }
+  async function showApplication(userRole,app){
+    $('ownerApplication').hidden=false;
+    $('ownerConsole').hidden=true;
+    $('ownerApplyForm').hidden=Boolean(app&&app.status==='pending');
+    $('ownerDocumentsForm').hidden=true;
+    $('ownerApplicationState').innerHTML='';
+    if(!app){
+      $('ownerApplyMessage').textContent=userRole==='driver'
+        ?'You can apply for Vehicle Owner access using this same account. Your Driver access will remain active.'
+        :'Apply for Vehicle Owner access using this account.';
+      $('ownerApplyMessage').className='message';
+      return;
+    }
+    $('ownerApplicationState').innerHTML='<div class="list-item"><div><strong>Application status</strong><small>'+driveEscape(app.rejection_reason||'Submitted '+driveDate(app.created_at))+'</small></div><span class="pill '+statusClass(app.status)+'">'+driveEscape(app.status)+'</span></div>';
+    if(app.status==='pending'){
+      $('ownerDocumentsForm').hidden=false;
+      await loadOwnerDocuments();
+    }else{
+      $('ownerApplyForm').hidden=false;
+      $('ownerDocumentsForm').hidden=true;
+    }
   }
   $('ownerApplyForm')?.addEventListener('submit',async event=>{
     event.preventDefault();const button=$('ownerApplyForm').querySelector('button');button.disabled=true;
