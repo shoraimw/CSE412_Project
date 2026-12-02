@@ -8,10 +8,10 @@
     ownerDocs:{url:'/admin/owner-documents',title:'Owner verification documents',cols:['Applicant','Document','Vehicle ID','Status','Submitted'],map:r=>[r.profile?.full_name||r.owner_id,r.document_type,r.vehicle_id||'Owner identity',r.verification_status,driveDate(r.created_at)],action:'/admin/owner-documents/',actions:['approved','rejected'],preview:true},
     vehicles:{url:'/admin/vehicles',title:'Vehicle verification',cols:['Vehicle','Registration','Owner','City','Submitted'],map:r=>[(r.make||'')+' '+(r.model||''),r.plate_number,r.owner?.full_name||r.owner_id,r.city,driveDate(r.created_at)],action:'/admin/vehicles/',actions:['approved','rejected']},
     safety:{url:'/admin/safety-alerts',title:'Safety alerts',cols:['Type','User','Message','Created','Status'],map:r=>[r.alert_type,r.profiles?.full_name||r.user_id,r.message||'—',driveDate(r.created_at),r.status],action:'/admin/safety-alerts/',actions:['acknowledged','resolved','false_alarm','chat']},
-    payments:{url:'/admin/payments',title:'Payments and verification records',cols:['Payer','Customer phone','Purpose','Amount','Method','Transaction reference','Payment status','Gateway status','Settlement BDT','Risk','Created'],map:r=>[r.payer?.full_name||r.user_id,r.payer?.phone||'—',r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Cash dispute · Driver reports not received':r.gateway_payload?.purpose==='cancellation_fee'?'Cancellation fee':r.ride_id?'Ride fare':'Rental payment',r.currency==='BDT'?driveMoney(r.amount):Number(r.amount).toFixed(2)+' '+r.currency,r.method+(r.gateway_name==='demo'?' · DEMO':''),r.provider_reference||r.gateway_transaction_id||'—',r.status,r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Needs admin review':r.gateway_status||'Manual',r.gateway_amount_bdt==null?'—':driveMoney(r.gateway_amount_bdt),Number(r.gateway_payload?.riskLevel||0)===1?'Review required':'—',driveDate(r.created_at)],action:'/admin/payments/',actions:['paid','failed']},
+    payments:{url:'/admin/payments',title:'Payments and verification records',cols:['Payer','Customer phone','Purpose','Amount','Method','Transaction reference','Payment status','Gateway status','Settlement BDT','Risk','Created'],map:r=>[r.payer?.full_name||r.user_id,r.payer?.phone||'—',r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Cash dispute · Driver reports not received':r.gateway_payload?.purpose==='cancellation_fee'?'Cancellation fee':r.ride_id?'Ride fare':'Rental payment',r.amount==null?'—':(r.currency==='BDT'?driveMoney(r.amount):(Number.isFinite(Number(r.amount))?Number(r.amount).toFixed(2)+' '+(r.currency||''):'—')),r.method+(r.gateway_name==='demo'?' · DEMO':''),r.provider_reference||r.gateway_transaction_id||'—',r.status,r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Needs admin review':r.gateway_status||'Manual',r.gateway_amount_bdt==null?'—':driveMoney(r.gateway_amount_bdt),Number(r.gateway_payload?.riskLevel||0)===1?'Review required':'—',driveDate(r.created_at)],action:'/admin/payments/',actions:['paid','failed']},
     users:{url:'/admin/users',title:'User accounts',cols:['Name','Phone','Role','Joined','Account'],map:r=>[r.full_name,r.phone||'—',r.role,driveDate(r.created_at),r.is_active?'Active':'Disabled'],action:'/admin/users/',actions:['toggle']},
     rides:{url:'/admin/rides',title:'Ride requests',cols:['Passenger','Pickup','Destination','Vehicle','Fare','Status'],map:r=>[r.profiles?.full_name||r.passenger_id,r.pickup_label,r.destination_label,r.requested_vehicle,driveMoney(r.estimated_fare),r.ride?.status||r.status],action:'/admin/rides/',actions:['cancelled']},
-    rentals:{url:'/admin/rental-bookings',title:'Rental bookings',cols:['Renter','Vehicle','Period','Total','Status'],map:r=>[r.renter?.full_name||r.renter_id,(r.vehicles?.make||'')+' '+(r.vehicles?.model||''),driveDate(r.start_at)+' – '+driveDate(r.end_at),driveMoney(r.total_amount),r.status],action:'/admin/rental-bookings/',actions:['approved','rejected','cancelled']},
+    rentals:{url:'/admin/rental-bookings',title:'Rental bookings',cols:['Renter','Vehicle','Period','Total','Status'],map:r=>[r.renter?.full_name||r.renter_id,(r.vehicles?.make||'')+' '+(r.vehicles?.model||''),driveDate(r.start_at)+' – '+driveDate(r.end_at),driveMoney(r.total_amount),r.status],action:'/admin/rental-bookings/',actions:['approved','rejected','cancelled','completed']},
     supportCases:{url:'/admin/support-cases',title:'Customer support cases',cols:['Customer','Category','Subject','Created','Priority','Status'],map:r=>[r.profile?.full_name||r.user_id,r.category,r.subject,driveDate(r.created_at),r.priority,r.status],action:'/admin/support-cases/',actions:['in_review','resolved','rejected']},
     feedback:{url:'/admin/reviews',title:'Passenger feedback',cols:['Passenger','Driver','Rating','Comment','Ride','Submitted'],map:r=>[r.reviewer?.full_name||r.reviewer_id,r.reviewee?.full_name||r.reviewee_id,String(r.rating)+'/5',r.comment||'—',r.ride_id,driveDate(r.created_at)]},
     audit:{url:'/admin/audit-logs',title:'Administrator audit log',cols:['Administrator','Action','Entity','Entity ID','Created'],map:r=>[r.admin?.full_name||r.admin_id,r.action,r.entity_type,r.entity_id,driveDate(r.created_at)]},
@@ -42,7 +42,7 @@
         '<td><input class="control" data-fare="demand_multiplier_cap" type="number" min="1" max="3" step="0.01" value="'+Number(rule.demand_multiplier_cap)+'"></td>'+
         '<td><button class="button-mini dark" data-save-fare="'+driveEscape(rule.vehicle_type)+'">Save</button></td></tr>').join('');
       $('adminContent').innerHTML='<div class="toolbar"><h3 class="card-title">Configurable fare rules</h3><span class="muted small">Amounts in BDT · Multipliers are configurable</span></div>'+
-        '<div class="table-wrap"><table><thead><tr><th>Vehicle</th><th>Base fare</th><th>Per km</th><th>Per minute</th><th>Peak multiplier</th><th>Demand cap</th><th>Action</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+        '<div class="table-wrap" data-admin-table="'+driveEscape(tab)+'"><table><thead><tr><th>Vehicle</th><th>Base fare</th><th>Per km</th><th>Per minute</th><th>Peak multiplier</th><th>Demand cap</th><th>Action</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
         '<p class="muted small" style="margin-top:12px">Changes apply to new fare estimates. Existing ride quotes are not rewritten.</p>';
       $('adminContent').querySelectorAll('[data-save-fare]').forEach(button=>button.addEventListener('click',async()=>{
         const row=button.closest('[data-fare-row]');const payload={};
@@ -207,28 +207,46 @@
       const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'');
       const body=rows.map(row=>{
         const isVerificationDocument=tab==='driverDocs'||tab==='ownerDocs';
-        const cells=config.map((value,index)=>{
-          if(isVerificationDocument&&config.cols[index]==='Status'){
+        const mappedValues=config.map(row);
+        const cells=config.cols.map((column,index)=>{
+          const value=mappedValues[index];
+          if(isVerificationDocument&&column==='Status'){
             const status=String(row.verification_status||'unknown').toLowerCase();
             const statusClass=['approved','pending','rejected'].includes(status)?status:'unknown';
             const label=status==='unknown'?'Status unavailable':status.replace(/_/g,' ');
             return '<td><span class="verification-status verification-status--'+statusClass+'">'+driveEscape(label)+'</span></td>';
           }
+          const isStatusColumn=
+            (tab==='safety'&&column==='Status')||
+            (tab==='payments'&&column==='Payment status')||
+            (tab==='rentals'&&column==='Status')||
+            (tab==='supportCases'&&column==='Status')||
+            (tab==='rides'&&column==='Status')||
+            (tab==='users'&&column==='Account');
+          if(isStatusColumn){
+            const normalized=String(value??'unknown').toLowerCase();
+            const tone=['approved','paid','completed','resolved','active'].includes(normalized)?'success':
+              normalized==='pending'?'pending':
+              ['acknowledged','in_review'].includes(normalized)?'warning':
+              ['rejected','failed','open','disabled'].includes(normalized)?'danger':'neutral';
+            return '<td><span class="admin-status admin-status--'+tone+'">'+driveEscape(normalized==='unknown'?'Unknown':normalized.replace(/_/g,' '))+'</span></td>';
+          }
           return '<td>'+driveEscape(value??'—')+'</td>';
         }).join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
         let actions='';
         if(config.actions){
-          let availableActions=config.actions;
+          let availableActions=[...config.actions];
           if(isVerificationDocument&&row.verification_status!=='pending')availableActions=[];
           if(tab==='payments'&&row.status!=='pending')availableActions=[];
           if(tab==='rides'&&['completed','cancelled'].includes(row.ride?.status||row.status))availableActions=[];
           if(tab==='safety')availableActions=['chat',...(row.status==='open'?['acknowledged']:[]),...(['open','acknowledged'].includes(row.status)?['resolved','false_alarm']:[])];
-          const actionContent=availableActions.length
-            ?availableActions.map(a=>button(row.id,a)).join('')
-            :isVerificationDocument
-              ?'<span class="muted small">'+(row.verification_status==='approved'?'Already approved':row.verification_status==='rejected'?'Already reviewed':'No action available')+'</span>'
-              :'';
-          actions='<td><div class="row-actions">'+actionContent+'</div></td>';
+          if(tab==='rentals'){
+            if(row.status==='pending')availableActions=['approved','rejected','cancelled'];
+            else if(row.status==='approved')availableActions=['cancelled'];
+            else if(row.status==='active')availableActions=['completed','cancelled'];
+            else availableActions=[];
+          }
+          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a)).join('')+'</div></td>';
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }
