@@ -206,14 +206,29 @@
       if(!rows.length){$('adminContent').innerHTML='<div class="empty-state">No records in this queue.</div>';return;}
       const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'');
       const body=rows.map(row=>{
-        const cells=config.map(row).map(v=>'<td>'+driveEscape(v??'—')+'</td>').join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
+        const isVerificationDocument=tab==='driverDocs'||tab==='ownerDocs';
+        const cells=config.map((value,index)=>{
+          if(isVerificationDocument&&config.cols[index]==='Status'){
+            const status=String(row.verification_status||'unknown').toLowerCase();
+            const statusClass=['approved','pending','rejected'].includes(status)?status:'unknown';
+            const label=status==='unknown'?'Status unavailable':status.replace(/_/g,' ');
+            return '<td><span class="verification-status verification-status--'+statusClass+'">'+driveEscape(label)+'</span></td>';
+          }
+          return '<td>'+driveEscape(value??'—')+'</td>';
+        }).join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
         let actions='';
         if(config.actions){
           let availableActions=config.actions;
+          if(isVerificationDocument&&row.verification_status!=='pending')availableActions=[];
           if(tab==='payments'&&row.status!=='pending')availableActions=[];
           if(tab==='rides'&&['completed','cancelled'].includes(row.ride?.status||row.status))availableActions=[];
           if(tab==='safety')availableActions=['chat',...(row.status==='open'?['acknowledged']:[]),...(['open','acknowledged'].includes(row.status)?['resolved','false_alarm']:[])];
-          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a)).join('')+'</div></td>';
+          const actionContent=availableActions.length
+            ?availableActions.map(a=>button(row.id,a)).join('')
+            :isVerificationDocument
+              ?'<span class="muted small">'+(row.verification_status==='approved'?'Already approved':row.verification_status==='rejected'?'Already reviewed':'No action available')+'</span>'
+              :'';
+          actions='<td><div class="row-actions">'+actionContent+'</div></td>';
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }

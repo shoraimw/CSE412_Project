@@ -322,3 +322,11 @@
 .password-toggle .password-eye-off{display:none}
 .password-toggle[aria-pressed="true"] .password-eye{display:none}
 .password-toggle[aria-pressed="true"] .password-eye-off{display:block}
+
+
+/* Admin verification document review states */
+.verification-status{display:inline-flex;align-items:center;justify-content:center;padding:5px 9px;border:1px solid transparent;border-radius:999px;font-size:10px;font-weight:800;line-height:1.2;text-transform:uppercase;letter-spacing:.35px;white-space:nowrap}
+.verification-status--approved{background:#e9f8ed;color:#207a3a;border-color:#c5e8cd}
+.verification-status--pending{background:#111;color:#fff;border-color:#111}
+.verification-status--rejected{background:#fff0f0;color:#a32929;border-color:#f1caca}
+.verification-status--unknown{background:#f3f3f3;color:#666;border-color:#ddd}
