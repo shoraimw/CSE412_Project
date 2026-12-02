@@ -25,17 +25,25 @@ export class VerificationService {
       return;
     }
     if(!OWNER_TYPES.includes(documentType)) throw new BadRequestException('This document type is not valid for Vehicle Owner verification.');
-    if(role==='passenger'){
+    let ownerApplicationStatus:string|null=null;
+    if(role==='passenger'||role==='driver'){
       const {data,error}=await db.from('vehicle_owner_applications').select('status').eq('user_id',userId).maybeSingle();
-      if(error||data?.status!=='pending') throw new ForbiddenException('Submit a Vehicle Owner application before uploading verification documents.');
-      if(vehicleId) throw new BadRequestException('A vehicle can only be linked after the Owner application is approved.');
-    } else if(role==='vehicle_owner'){
-      if(documentType==='vehicle_registration'&&!vehicleId) throw new BadRequestException('Select the vehicle for its registration document.');
-      if(vehicleId){
-        const {data,error}=await db.from('vehicles').select('id').eq('id',vehicleId).eq('owner_id',userId).maybeSingle();
-        if(error||!data) throw new ForbiddenException('The selected vehicle does not belong to this account.');
+      if(error)throw new ServiceUnavailableException('Vehicle Owner application could not be checked. '+error.message);
+      ownerApplicationStatus=data?.status||null;
+      if(ownerApplicationStatus==='pending'){
+        if(vehicleId)throw new BadRequestException('A vehicle can only be linked after the Vehicle Owner application is approved.');
+        if(!['national_id','business_license'].includes(documentType))throw new ForbiddenException('Upload your National ID and business/trade licence while the Vehicle Owner application is pending.');
+        return;
       }
-    } else throw new ForbiddenException('Only a Vehicle Owner applicant can upload Owner verification documents.');
+      if(ownerApplicationStatus!=='approved')throw new ForbiddenException('Submit a Vehicle Owner application and wait for administrator approval before uploading owner documents.');
+    } else if(role!=='vehicle_owner') {
+      throw new ForbiddenException('Only an approved Vehicle Owner or a pending Vehicle Owner applicant can upload Owner verification documents.');
+    }
+    if(documentType==='vehicle_registration'&&!vehicleId)throw new BadRequestException('Select the vehicle for its registration document.');
+    if(vehicleId){
+      const {data,error}=await db.from('vehicles').select('id').eq('id',vehicleId).eq('owner_id',userId).maybeSingle();
+      if(error||!data)throw new ForbiddenException('The selected vehicle does not belong to this account.');
+    }
   }
 
   async createUploadUrl(userId:string, token:string, role:string, input:any) {
