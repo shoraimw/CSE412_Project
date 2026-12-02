@@ -7,7 +7,10 @@
 <form id="registerForm" class="auth-form"><div class="form-field"><label for="name">Full name</label><input id="name" name="name" autocomplete="name" required maxlength="80" placeholder="Your full name"></div>
 <div class="form-field"><label for="email">Email address</label><input id="email" name="email" type="email" autocomplete="email" required placeholder="you@example.com"></div>
 <div class="form-field"><label for="phone">Phone number (optional)</label><input id="phone" name="phone" type="tel" autocomplete="tel" placeholder="+880 1XXXXXXXXX"></div>
-<div class="form-field"><label for="password">Password</label><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required placeholder="At least 8 characters"></div>
+<div class="form-field"><label for="password">Password</label><div class="password-input-wrap"><input id="password" name="password" type="password" autocomplete="new-password" minlength="8" maxlength="72" required placeholder="At least 8 characters"><button class="password-toggle" type="button" data-password-toggle data-target="password" aria-label="Show password" aria-pressed="false">
+<svg class="password-eye" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M2.5 12s3.4-6 9.5-6 9.5 6 9.5 6-3.4 6-9.5 6-9.5-6-9.5-6Z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="12" r="2.7" fill="none" stroke="currentColor" stroke-width="1.7"/></svg>
+<svg class="password-eye-off" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6.1 0 9.5 6 9.5 6a16.8 16.8 0 0 1-3.1 3.7M6.2 6.3C3.9 7.8 2.5 12 2.5 12s3.4 6 9.5 6c1 0 1.9-.2 2.7-.5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+</button></div></div>
 <button class="button button-dark button-block" type="submit" id="registerButton">Create account <span>→</span></button><div class="message" id="authMessage" role="status"></div></form>
 <button class="button button-outline button-block" type="button" id="googleSignInButton">Sign up with Google</button>
 <div class="auth-foot">Already have an account? <a href="login.html">Log in</a></div><div class="auth-foot"><a href="index.html">← Back to home</a></div></div></section></main>
