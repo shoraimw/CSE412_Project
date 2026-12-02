@@ -100,34 +100,6 @@
     }catch(error){setMessage(error.message,'error');googleButton.disabled=false;}
   });
 
-  const phoneRequest = document.getElementById('phoneOtpRequestForm');
-  const phoneVerify = document.getElementById('phoneOtpVerifyForm');
-  const phoneMessage = document.getElementById('phoneOtpMessage');
-  const phoneStatus = (value,kind='') => { if(phoneMessage){phoneMessage.textContent=value;phoneMessage.className='message '+kind;} };
-  phoneRequest?.addEventListener('submit',async event=>{
-    event.preventDefault();if(!phoneRequest.reportValidity())return;
-    const button=document.getElementById('phoneOtpSend');button.disabled=true;
-    try{
-      const phone=document.getElementById('phoneOtpNumber').value.trim();
-      const result=await driveRequest('/auth/phone-otp',{method:'POST',body:JSON.stringify({phone})});
-      phoneVerify.hidden=false;phoneVerify.dataset.phone=phone;
-      phoneStatus(result.message||'SMS code requested.','success');
-    }catch(error){phoneStatus(error.message,'error');}
-    finally{button.disabled=false;}
-  });
-  phoneVerify?.addEventListener('submit',async event=>{
-    event.preventDefault();if(!phoneVerify.reportValidity())return;
-    const button=document.getElementById('phoneOtpVerify');button.disabled=true;
-    try{
-      const payload=await driveRequest('/auth/verify-phone-otp',{method:'POST',body:JSON.stringify({
-        phone:phoneVerify.dataset.phone,token:document.getElementById('phoneOtpCode').value.trim()
-      })});
-      driveStoreSession(payload);phoneStatus('Phone verified. Opening DRIVE…','success');
-      location.href=destination(payload.user);
-    }catch(error){phoneStatus(error.message,'error');}
-    finally{button.disabled=false;}
-  });
-
   const recoveryForm=document.getElementById('recoveryForm');
   recoveryForm?.addEventListener('submit',async event=>{
     event.preventDefault();if(!recoveryForm.reportValidity())return;
