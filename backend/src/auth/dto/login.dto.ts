@@ -1,4 +1,4 @@
-import { IsEmail, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsString, Length , MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsEmail() @MaxLength(254) email!: string;
