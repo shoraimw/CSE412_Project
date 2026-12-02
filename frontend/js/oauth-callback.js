@@ -1,6 +1,7 @@
 (() => {
   const $=id=>document.getElementById(id);
   const SUPABASE_STORAGE_KEY='drive-supabase-auth';
+  const VERIFIER_SUFFIX='-code-verifier';
 
   async function finish(){
     const query=new URLSearchParams(location.search);
@@ -15,16 +16,41 @@
     const config=await driveRequest('/auth/config');
     if(!config?.url||!config?.anonKey)throw new Error('Supabase Auth configuration is missing.');
 
-    // The login page and callback must share this exact storage key so the
-    // PKCE verifier created before leaving for Google can be read here.
-    // Disable automatic URL detection and exchange the one-time code exactly once.
+    // PKCE verifiers are browser-origin scoped. Refuse to exchange a code if
+    // sign-in began on localhost/another Vercel alias or if browser storage vanished.
+    const storage=window.localStorage;
+    const startedOrigin=storage.getItem('drive-oauth-origin');
+    if(startedOrigin && startedOrigin!==location.origin){
+      throw new Error('Google sign-in started on '+startedOrigin+' but returned to '+location.origin+'. Start again from the DRIVE login page on this same website.');
+    }
+    const startedAt=Number(storage.getItem('drive-oauth-started-at')||0);
+    if(startedAt && Date.now()-startedAt>4.5*60*1000){
+      throw new Error('This Google sign-in took too long and its security code may have expired. Return to login and start again.');
+    }
+    let storageKey=storage.getItem('drive-oauth-storage-key')||SUPABASE_STORAGE_KEY;
+    let verifierKey=storageKey+VERIFIER_SUFFIX;
+    if(!storage.getItem(verifierKey)){
+      // Compatibility with a verifier created by an older cached DRIVE login script.
+      const candidates=Object.keys(storage).filter(key=>key.endsWith(VERIFIER_SUFFIX));
+      if(candidates.length===1){
+        verifierKey=candidates[0];
+        storageKey=verifierKey.slice(0,-VERIFIER_SUFFIX.length);
+      }
+    }
+    if(!storage.getItem(verifierKey)){
+      throw new Error('The browser cannot find the Google sign-in security verifier. The login and callback must use the same browser tab and exact DRIVE website address. Open drive-ewu.vercel.app/login.html and start a fresh Google sign-in.');
+    }
+
+    // Use the same explicit localStorage and storage key as the login page.
+    // Disable automatic URL detection and exchange this one-time code once.
     const client=window.supabase.createClient(config.url,config.anonKey,{
       auth:{
+        storage,
         persistSession:true,
         autoRefreshToken:false,
         detectSessionInUrl:false,
         flowType:'pkce',
-        storageKey:SUPABASE_STORAGE_KEY
+        storageKey
       }
     });
 
@@ -59,6 +85,9 @@
     }
 
     driveStoreSession(payload);
+    storage.removeItem('drive-oauth-origin');
+    storage.removeItem('drive-oauth-storage-key');
+    storage.removeItem('drive-oauth-started-at');
     await client.auth.signOut({scope:'local'}).catch(()=>{});
     $('oauthStatus').textContent='Your account is verified. Opening your DRIVE workspace…';
     $('oauthMessage').textContent='Sign-in successful.';
