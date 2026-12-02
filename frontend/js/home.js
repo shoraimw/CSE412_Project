@@ -439,12 +439,14 @@
   }
 
   async function openBookingSafetyDialog(){
+    const settingsWereLoaded=Boolean(safetySettingsCache);
     if(!safetySettingsCache){
       try{safetySettingsCache=await driveRequest('/safety/settings');}
       catch{safetySettingsCache={womenSafetyEnabled:false,preferVerifiedDrivers:true,autoShareLocation:true,trustedContacts:[],emergencyContacts:[]};}
       safetyTrustedContacts=Array.isArray(safetySettingsCache.trustedContacts)?safetySettingsCache.trustedContacts:[];
       safetyEmergencyContacts=Array.isArray(safetySettingsCache.emergencyContacts)?safetySettingsCache.emergencyContacts:[];
     }
+    if(!settingsWereLoaded)previousWomenSafetyValue=Boolean(safetySettingsCache.womenSafetyEnabled);
     const container=$('bookingWomenSafetyContactRows');container.replaceChildren();
     if(safetyEmergencyContacts.length)safetyEmergencyContacts.forEach(addBookingSafetyRow);else addBookingSafetyRow();
     $('bookingWomenSafetyAutoShare').checked=safetySettingsCache.womenSafetyEnabled
