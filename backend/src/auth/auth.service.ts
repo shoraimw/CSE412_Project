@@ -1,4 +1,4 @@
-import { BadRequestException, Inject, Injectable, UnauthorizedException, ServiceUnavailableException, TooManyRequestsException } from '@nestjs/common';
+import { BadRequestException, HttpException, HttpStatus, Inject, Injectable, UnauthorizedException, ServiceUnavailableException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
 import { RegisterDto } from './dto/register.dto';
@@ -28,8 +28,9 @@ export class AuthService {
     });
     if (error) {
       if (error.code === 'over_email_send_rate_limit' || /email rate limit exceeded/i.test(error.message || '')) {
-        throw new TooManyRequestsException(
+        throw new HttpException(
           'DRIVE has reached Supabase Auth’s built-in confirmation-email limit. The account may already be awaiting confirmation. Please do not submit repeatedly. The DRIVE administrator must configure custom SMTP in Supabase Authentication → SMTP Settings; after that, request a fresh confirmation email or use Google sign-in if enabled.',
+          HttpStatus.TOO_MANY_REQUESTS,
         );
       }
       throw new BadRequestException(error.message);
