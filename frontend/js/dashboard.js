@@ -791,6 +791,10 @@
         (session.rideRequestId&&session.rideRequestId===activeRide.requestId)
       );
       const alreadyNotified=Boolean(matchingSession?.autoShareNotifiedAt);
+      if(alreadyNotified&&matchingSession?.autoShareDelivery?.message&&$('safetyMessage')){
+        $('safetyMessage').textContent=matchingSession.autoShareDelivery.message;
+        $('safetyMessage').className=matchingSession.autoShareDelivery.status==='SENT'?'message success':'message warning';
+      }
       if(activeRide&&!alreadyNotified&&!safetyAutoShareInFlight){
         safetyAutoShareInFlight=true;
         try{
