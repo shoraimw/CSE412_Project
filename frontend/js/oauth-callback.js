@@ -1,50 +1,52 @@
 (() => {
   const $=id=>document.getElementById(id);
+  const SUPABASE_STORAGE_KEY='drive-supabase-auth';
 
   async function finish(){
     const query=new URLSearchParams(location.search);
-    if(query.get('error_description')||query.get('error')){
-      throw new Error(query.get('error_description')||query.get('error'));
-    }
-    if(!query.get('code'))throw new Error('Google did not return an authorization code. Return to login and start again.');
+    const oauthError=query.get('error_description')||query.get('error');
+    if(oauthError)throw new Error(oauthError);
+
+    const code=query.get('code');
+    if(!code)throw new Error('Google did not return an authorization code. Return to login and start a new sign-in.');
+
     if(!window.supabase?.createClient)throw new Error('Google sign-in library could not be loaded.');
 
     const config=await driveRequest('/auth/config');
-    // Let Supabase process the PKCE callback during client initialization.
-    // Do not manually exchange the code while the client is recovering storage.
+    if(!config?.url||!config?.anonKey)throw new Error('Supabase Auth configuration is missing.');
+
+    // The login page and callback must share this exact storage key so the
+    // PKCE verifier created before leaving for Google can be read here.
+    // Disable automatic URL detection and exchange the one-time code exactly once.
     const client=window.supabase.createClient(config.url,config.anonKey,{
       auth:{
         persistSession:true,
         autoRefreshToken:false,
-        detectSessionInUrl:true,
-        flowType:'pkce'
+        detectSessionInUrl:false,
+        flowType:'pkce',
+        storageKey:SUPABASE_STORAGE_KEY
       }
     });
 
-    const initialization=await client.auth.initialize();
-    if(initialization?.error){
-      throw new Error(
-        'Supabase could not exchange the Google sign-in code: '+
-        (initialization.error.message||'PKCE verification failed')+
-        '. Start a fresh Google sign-in in this same browser.'
-      );
+    let exchange;
+    try{
+      exchange=await client.auth.exchangeCodeForSession(code);
+    }catch(error){
+      throw new Error('Supabase could not exchange the Google authorization code: '+(error?.message||'Unknown PKCE error')+'. Start a completely new Google sign-in.');
+    }
+    if(exchange?.error){
+      throw new Error('Supabase rejected the Google authorization code: '+exchange.error.message+'. Start a completely new Google sign-in in this same browser.');
     }
 
-    const {data,error}=await client.auth.getSession();
-    if(error)throw new Error('Supabase session could not be read: '+error.message);
-    const session=data?.session;
+    const session=exchange?.data?.session;
     const accessToken=session?.access_token;
     const refreshToken=session?.refresh_token;
-
     if(typeof accessToken!=='string'||accessToken.length<20||
        typeof refreshToken!=='string'||refreshToken.length<20){
-      throw new Error(
-        'Supabase completed the callback but did not provide both session tokens. '+
-        'Please start a fresh Google sign-in in this same browser tab. Do not reuse or refresh an old callback URL.'
-      );
+      throw new Error('Supabase accepted the authorization code but returned an incomplete session. Please start a new Google sign-in.');
     }
 
-    // Remove the single-use authorization code from the visible URL/history.
+    // The code is single-use. Remove it from the address bar after exchange.
     history.replaceState({},document.title,location.pathname);
 
     const payload=await driveRequest('/auth/oauth-session',{
