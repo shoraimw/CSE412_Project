@@ -10,6 +10,9 @@ export interface DriveRuntimeConfig {
   appBaseUrl: string;
   driveFareFinalizationSecret: string;
   driveBkashNumber?: string;
+  twilioAccountSid?: string;
+  twilioAuthToken?: string;
+  twilioFromNumber?: string;
   ai?: DriveAiBinding;
   nodeEnv: string;
 }
@@ -29,6 +32,9 @@ export function getDriveRuntimeConfig(): DriveRuntimeConfig {
     appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-platform-rouge.vercel.app',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
+    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
+    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
+    twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
     ai: undefined,
     nodeEnv: process.env.NODE_ENV || 'development',
   };
