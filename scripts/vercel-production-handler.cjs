@@ -135,6 +135,9 @@ async function bootstrap() {
     appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-ewu.vercel.app',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
+    twilioAccountSid: process.env.TWILIO_ACCOUNT_SID || '',
+    twilioAuthToken: process.env.TWILIO_AUTH_TOKEN || '',
+    twilioFromNumber: process.env.TWILIO_FROM_NUMBER || '',
     ai: gatewayApi,
     nodeEnv: 'production',
   });
