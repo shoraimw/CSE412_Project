@@ -2,8 +2,6 @@
 -- Passenger/Driver accounts retain their original role; an approved owner application
 -- grants the additional ability to manage rentals for vehicles owned by that account.
 
-begin;
-
 create or replace function public.drive_guard_transaction_state()
 returns trigger
 language plpgsql
@@ -134,4 +132,3 @@ $function$;
 
 revoke all on function public.drive_guard_transaction_state() from public, anon, authenticated;
 
-commit;
