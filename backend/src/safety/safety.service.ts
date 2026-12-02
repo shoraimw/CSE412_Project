@@ -107,7 +107,7 @@ export class SafetyService{
    db.from('safety_trip_sessions').select('id,status,auto_share_notified_at,auto_share_delivery').eq('user_id',userId).eq('ride_request_id',ride.request_id).maybeSingle()
   ]);
   if(preferenceError||contactsError||sessionError)throw new ServiceUnavailableException(preferenceError?.message||contactsError?.message||sessionError?.message);
-  const enabled=(preference?.women_safety_enabled===true||request.women_safety_preference===true)&&preference?.auto_share_location===true;
+  const enabled=request.women_safety_preference===true&&preference?.auto_share_location===true;
   if(!enabled)return {notificationDelivery:'DISABLED',message:'Automatic Women Safety sharing is disabled.'};
   if(!contacts?.length)return {notificationDelivery:'NO_CONTACTS',message:'No emergency contacts are saved for automatic sharing.'};
   if(existing?.auto_share_notified_at){
