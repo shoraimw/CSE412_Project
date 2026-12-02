@@ -34,32 +34,24 @@ const VOICE_LANGUAGE_NAMES: Record<string, string> = {
   uk: 'Ukrainian', vi: 'Vietnamese', he: 'Hebrew', el: 'Greek',
 };
 
-const AI_GATEWAY_PAYMENT_SETUP_URL = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card';
-
-function isTerminalAiGatewayError(error: unknown): boolean {
+function isTerminalAiProviderError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error || '');
-  return /customer_verification_required|valid credit card on file|insufficient_funds|quota_for_entity_exceeded|authentication_error|no_providers_available|\b(?:400|401|402|403|404|429)\b/i.test(message);
+  return /GEMINI_API_KEY is not configured|Gemini (?:API|transcription) request failed.*\\b(?:400|401|403|404|429)\\b|API_KEY_INVALID|API key not valid|RESOURCE_EXHAUSTED|quota exceeded/i.test(message);
 }
 
-function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
+function aiProviderUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
   const message = error instanceof Error ? error.message : String(error || '');
-  if (/Gemini API request failed.*(?:401|403)|API_KEY_INVALID|API key not valid/i.test(message)) {
-    return 'DRIVE AI could not authenticate with Gemini. Please ask the administrator to check the GEMINI_API_KEY environment variable in Vercel and redeploy.';
+  if (/GEMINI_API_KEY is not configured/i.test(message)) {
+    return 'DRIVE AI is not configured yet. The administrator must add GEMINI_API_KEY to the Vercel Production environment and redeploy.';
   }
-  if (/Gemini API request failed.*429|RESOURCE_EXHAUSTED|quota exceeded/i.test(message)) {
+  if (/Gemini (?:API|transcription) request failed.*(?:401|403)|API_KEY_INVALID|API key not valid|PERMISSION_DENIED/i.test(message)) {
+    return 'DRIVE AI could not authenticate with Gemini. Please ask the administrator to check the GEMINI_API_KEY in Vercel and confirm that the key is enabled for the Gemini API.';
+  }
+  if (/Gemini (?:API|transcription) request failed.*429|RESOURCE_EXHAUSTED|quota exceeded/i.test(message)) {
     return 'DRIVE AI has reached the Gemini API rate or quota limit. Please check Google AI Studio usage and try again later.';
   }
-  if (/customer_verification_required|valid credit card on file|to use free ai gateway credit|add a credit card/i.test(message)) {
-    return 'DRIVE AI is waiting for Vercel AI Gateway account verification. Add a valid payment method in your Vercel AI Gateway settings to unlock eligible free credits, then try again: ' + AI_GATEWAY_PAYMENT_SETUP_URL + ' Usage beyond any free credits may be billed.';
-  }
-  if (/insufficient_funds|quota_for_entity_exceeded/i.test(message)) {
-    return 'DRIVE AI has reached its available AI Gateway credit or spending limit. Check your Vercel AI Gateway credits and budget, then try again.';
-  }
-  if (/authentication_error|\b401\b|OIDC|token/i.test(message)) {
-    return 'DRIVE AI could not authenticate with Vercel AI Gateway. Please ask the DRIVE administrator to check the Vercel OIDC integration and redeploy.';
-  }
-  if (/\b429\b|rate_limit/i.test(message)) {
-    return 'DRIVE AI is receiving too many requests right now. Please wait a moment and try again.';
+  if (/Gemini (?:API|transcription) request failed.*(?:400|404)/i.test(message)) {
+    return 'DRIVE AI could not process this request. Please try again with a shorter message or a new voice recording.';
   }
   return mode === 'voice'
     ? 'DRIVE AI voice transcription is temporarily unavailable. Please try again or type your message.'
@@ -301,21 +293,21 @@ export class AssistantService {
       transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
     } catch (primaryError) {
       console.warn('DRIVE AI primary Whisper request failed:', primaryError);
-      if (isTerminalAiGatewayError(primaryError)) {
-        throw new ServiceUnavailableException(aiGatewayUserMessage(primaryError, 'voice'));
+      if (isTerminalAiProviderError(primaryError)) {
+        throw new ServiceUnavailableException(aiProviderUserMessage(primaryError, 'voice'));
       }
       try {
         transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
       } catch (minimalError) {
         console.warn('DRIVE AI minimal Whisper retry failed:', minimalError);
-        if (isTerminalAiGatewayError(minimalError)) {
-          throw new ServiceUnavailableException(aiGatewayUserMessage(minimalError, 'voice'));
+        if (isTerminalAiProviderError(minimalError)) {
+          throw new ServiceUnavailableException(aiProviderUserMessage(minimalError, 'voice'));
         }
         try {
           transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, 'openai/gpt-transcribe');
         } catch (fallbackError) {
           console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
-          throw new ServiceUnavailableException(aiGatewayUserMessage(fallbackError, 'voice'));
+          throw new ServiceUnavailableException(aiProviderUserMessage(fallbackError, 'voice'));
         }
       }
     }
@@ -591,7 +583,7 @@ export class AssistantService {
         });
       } catch (error) {
         console.error('DRIVE AI inference failed:', error);
-        throw new ServiceUnavailableException(aiGatewayUserMessage(error, 'chat'));
+        throw new ServiceUnavailableException(aiProviderUserMessage(error, 'chat'));
       }
 
       const assistantMessage = response?.choices?.[0]?.message;
