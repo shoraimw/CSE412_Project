@@ -460,9 +460,9 @@ export class RidesService{
   if(error||!data)throw new BadRequestException(error?.message||'Ride request could not be saved.');
 
   const {data:preference,error:preferenceError}=await db.from('user_safety_preferences')
-    .select('women_safety_enabled').eq('user_id',userId).maybeSingle();
+    .select('women_safety_enabled,auto_share_location').eq('user_id',userId).maybeSingle();
   if(preferenceError)throw new ServiceUnavailableException(preferenceError.message);
-  const womenSafetyEnabled=!!dto.womenSafetyPreference||!!preference?.women_safety_enabled;
+  const womenSafetyEnabled=dto.womenSafetyPreference??!!preference?.women_safety_enabled;
 
   let womenSafety:any=null;
   if(womenSafetyEnabled){
@@ -499,35 +499,17 @@ export class RidesService{
       if(locationError)throw new Error(locationError.message);
     }
 
-    const {data:contacts,error:contactsError}=await db.from('trusted_contacts')
-      .select('id,contact_name,phone,contact_type')
-      .eq('user_id',userId).eq('contact_type','trusted').order('created_at');
-    if(contactsError)throw new Error(contactsError.message);
-
-    let shareToken:string|null=null,expiresAt:string|null=null;
-    if(contacts?.length){
-      shareToken=randomBytes(32).toString('hex');
-      const tokenHash=createHash('sha256').update(shareToken).digest('hex');
-      expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
-      const {error:shareError}=await db.from('trip_shares').insert({
-        safety_trip_id:session.id,
-        user_id:userId,
-        token_hash:tokenHash,
-        contact_ids:contacts.map(contact=>contact.id),
-        expires_at:expiresAt,
-      });
-      if(shareError)throw new Error(shareError.message);
-    }
+    // Create the live safety session with the ride request. The private share
+    // link and SMS are created only after the driver starts the trip.
     womenSafety={
       enabled:true,
       sessionId:session.id,
       sessionStarted:true,
-      shareToken,
-      expiresAt,
+      shareToken:null,
+      expiresAt:null,
       initialLocationReceived:!!point,
-      contacts:(contacts||[]).map(contact=>({
-        id:contact.id,name:contact.contact_name,phone:contact.phone,type:contact.contact_type,
-      })),
+      automaticSharingEnabled:preference?.auto_share_location===true,
+      notificationStatus:'WAITING_FOR_TRIP_START',
     };
    }catch(safetyError){
     // A secondary safety-share setup problem must not silently discard the
