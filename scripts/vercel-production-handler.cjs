@@ -121,13 +121,13 @@ async function runGeminiTranscription(input) {
 
 const geminiApi = {
   run(model, input) {
+    if (!process.env.GEMINI_API_KEY) {
+      throw new Error('GEMINI_API_KEY is not configured.');
+    }
     if (input?.task === 'transcribe' || String(model).toLowerCase().includes('whisper')) {
-      return runGatewayTranscription(input || {});
+      return runGeminiTranscription(input || {});
     }
-    if (process.env.GEMINI_API_KEY) {
-      return runGeminiChat(input || {});
-    }
-    return runGatewayChat(model, input || {});
+    return runGeminiChat(input || {});
   },
 };
 
