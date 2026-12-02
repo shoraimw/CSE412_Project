@@ -707,7 +707,7 @@
           safetySettingsSnapshot=saved;emergencyContacts=saved.emergencyContacts||[];trustedContacts=saved.trustedContacts||[];
           $('womenSafetyToggle').checked=true;renderContactList();closeWomenDialog();
           $('safetyMessage').textContent=autoShare
-            ?'Women Safety Mode enabled. Your live trip link will be shared automatically when a ride starts.'
+            ?(emergencyContacts.length?'Women Safety Mode enabled. Your live trip link will be shared automatically when a ride starts.':'Women Safety Mode enabled. Add at least one emergency contact to activate automatic sharing.')
             :'Women Safety Mode enabled. Automatic live location sharing is off; you can still share a trip manually.';
           $('safetyMessage').className='message success';
           const activeRide=currentRides.find(ride=>ride.status==='in_progress'&&ride.rideId);
@@ -786,11 +786,12 @@
       const activeRide=settings.womenSafetyEnabled&&settings.autoShareLocation===true&&
         Array.isArray(settings.emergencyContacts)&&settings.emergencyContacts.length
         ?rides.find(ride=>ride.status==='in_progress'&&ride.rideId):null;
-      const alreadySharing=activeRide&&safetySessions.some(session=>
+      const matchingSession=activeRide&&safetySessions.find(session=>
         (session.rideId&&session.rideId===activeRide.rideId)||
         (session.rideRequestId&&session.rideRequestId===activeRide.requestId)
       );
-      if(activeRide&&!alreadySharing&&!safetyAutoShareInFlight){
+      const alreadyNotified=Boolean(matchingSession?.autoShareNotifiedAt);
+      if(activeRide&&!alreadyNotified&&!safetyAutoShareInFlight){
         safetyAutoShareInFlight=true;
         try{
           const result=await driveRequest('/safety/rides/'+encodeURIComponent(activeRide.rideId)+'/share',{method:'POST',body:JSON.stringify({})});
