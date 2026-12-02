@@ -170,14 +170,20 @@ export class SafetyService{
    else notificationDelivery='FAILED';
   }
   const message=notificationDelivery==='SENT'
-   ?'Your private live-trip link was sent by SMS to '+sentCount+' emergency contact(s).'
+   ?'The SMS provider accepted your private live-trip link for '+sentCount+' emergency contact(s).'
    :notificationDelivery==='PARTIAL'
-    ?'The live-trip link was sent to '+sentCount+' contact(s); '+failedCount+' message(s) failed. Check the recipient numbers or SMS gateway.'
+    ?'The SMS provider accepted '+sentCount+' message(s); '+failedCount+' message(s) failed. Check the recipient numbers or SMS gateway.'
     :notificationDelivery==='DEMO_NOT_SENT'
      ?'Demo mode: the private live-trip link was created, but no SMS was sent because the DRIVE SMS gateway is not configured.'
      :notificationDelivery==='FAILED'
       ?'The private live-trip link was created, but SMS delivery failed. Check the SMS gateway configuration and recipient numbers.'
       :'The private live-trip link was created. Add emergency contacts and enable automatic sharing to send SMS notifications.';
+  if(autoShare&&contacts.length){
+   const {error:notifyError}=await db.from('safety_trip_sessions')
+    .update({auto_share_notified_at:new Date().toISOString(),updated_at:new Date().toISOString()})
+    .eq('id',safetyTripId).eq('user_id',userId);
+   if(notifyError)throw new BadRequestException(notifyError.message);
+  }
   return {
     safetyTripId,shareToken,shareUrl,expiresAt,
     notificationDelivery,
@@ -263,5 +269,5 @@ export class SafetyService{
   return {message:'Message sent.',item:data};
  }
  async getAlerts(userId:string,token:string){const {data,error}=await this.db(token).from('safety_alerts').select('*').eq('user_id',userId).order('created_at',{ascending:false}).limit(50);if(error)throw new ServiceUnavailableException(error.message);return (data||[]).map(a=>({id:a.id,message:a.message||'Emergency alert',status:a.status,createdAt:a.created_at,alertType:a.alert_type,notifiedContacts:[]}));}
- private formatTrip(t:any){return {id:t.id,userId:t.user_id,rideId:t.ride_id||null,rideRequestId:t.ride_request_id||null,destination:t.destination,startedAt:t.started_at,expectedArrivalAt:t.expected_arrival_at,status:t.status,currentLocation:t.current_lat===null||t.current_lng===null?null:{lat:t.current_lat,lng:t.current_lng,updatedAt:t.updated_at},plannedRoute:t.planned_route||[],warnings:t.warnings||[]};}
+ private formatTrip(t:any){return {id:t.id,userId:t.user_id,rideId:t.ride_id||null,rideRequestId:t.ride_request_id||null,destination:t.destination,startedAt:t.started_at,expectedArrivalAt:t.expected_arrival_at,status:t.status,autoShareNotifiedAt:t.auto_share_notified_at||null,currentLocation:t.current_lat===null||t.current_lng===null?null:{lat:t.current_lat,lng:t.current_lng,updatedAt:t.updated_at},plannedRoute:t.planned_route||[],warnings:t.warnings||[]};}
 }
