@@ -42,7 +42,7 @@
         '<td><input class="control" data-fare="demand_multiplier_cap" type="number" min="1" max="3" step="0.01" value="'+Number(rule.demand_multiplier_cap)+'"></td>'+
         '<td><button class="button-mini dark" data-save-fare="'+driveEscape(rule.vehicle_type)+'">Save</button></td></tr>').join('');
       $('adminContent').innerHTML='<div class="toolbar"><h3 class="card-title">Configurable fare rules</h3><span class="muted small">Amounts in BDT · Multipliers are configurable</span></div>'+
-        '<div class="table-wrap" data-admin-table="'+driveEscape(tab)+'"><table><thead><tr><th>Vehicle</th><th>Base fare</th><th>Per km</th><th>Per minute</th><th>Peak multiplier</th><th>Demand cap</th><th>Action</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
+        '<div class="table-wrap" data-admin-table="pricing"><table><thead><tr><th>Vehicle</th><th>Base fare</th><th>Per km</th><th>Per minute</th><th>Peak multiplier</th><th>Demand cap</th><th>Action</th></tr></thead><tbody>'+body+'</tbody></table></div>'+
         '<p class="muted small" style="margin-top:12px">Changes apply to new fare estimates. Existing ride quotes are not rewritten.</p>';
       $('adminContent').querySelectorAll('[data-save-fare]').forEach(button=>button.addEventListener('click',async()=>{
         const row=button.closest('[data-fare-row]');const payload={};
@@ -259,7 +259,7 @@
         return '<tr'+(config.preview?' data-document-id="'+driveEscape(row.id)+'"':'')+'>'+cells+actions+'</tr>';
       }).join('');
       const workflowNote=tab==='vehicles'?'<p class="muted small" style="margin:-6px 0 14px">Approval sequence: review the matching vehicle registration document in Owner documents first, then approve the vehicle.</p>':'';
-      $('adminContent').innerHTML=workflowNote+'<div class="toolbar"><h3 class="card-title">'+config.title+'</h3><span class="muted small">'+rows.length+' records</span></div><div class="table-wrap"><table><thead><tr>'+head+(config.actions||tab==='users'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+      $('adminContent').innerHTML=workflowNote+'<div class="toolbar"><h3 class="card-title">'+config.title+'</h3><span class="muted small">'+rows.length+' records</span></div><div class="table-wrap" data-admin-table="'+driveEscape(tab)+'"><table><thead><tr>'+head+(config.actions||tab==='users'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
       $('adminContent').querySelectorAll('[data-id]').forEach(btn=>btn.addEventListener('click',()=>performAction(btn)));
     }catch(error){$('adminContent').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';}
   }
