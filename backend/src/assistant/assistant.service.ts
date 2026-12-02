@@ -43,6 +43,12 @@ function isTerminalAiGatewayError(error: unknown): boolean {
 
 function aiGatewayUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
   const message = error instanceof Error ? error.message : String(error || '');
+  if (/Gemini API request failed.*(?:401|403)|API_KEY_INVALID|API key not valid/i.test(message)) {
+    return 'DRIVE AI could not authenticate with Gemini. Please ask the administrator to check the GEMINI_API_KEY environment variable in Vercel and redeploy.';
+  }
+  if (/Gemini API request failed.*429|RESOURCE_EXHAUSTED|quota exceeded/i.test(message)) {
+    return 'DRIVE AI has reached the Gemini API rate or quota limit. Please check Google AI Studio usage and try again later.';
+  }
   if (/customer_verification_required|valid credit card on file|to use free ai gateway credit|add a credit card/i.test(message)) {
     return 'DRIVE AI is waiting for Vercel AI Gateway account verification. Add a valid payment method in your Vercel AI Gateway settings to unlock eligible free credits, then try again: ' + AI_GATEWAY_PAYMENT_SETUP_URL + ' Usage beyond any free credits may be billed.';
   }
