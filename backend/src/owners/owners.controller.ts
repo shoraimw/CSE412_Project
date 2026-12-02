@@ -12,7 +12,7 @@ export class OwnersController {
     if(error)throw new BadRequestException(error.message);return data;
   }
   @Post('application') async apply(@Req()r:AR,@Body()d:OwnerApplicationDto){
-    if(r.user.role!=='passenger')throw new ForbiddenException('Only Passenger accounts can apply to become a Vehicle Owner.');
+    if(!['passenger','driver'].includes(r.user.role))throw new ForbiddenException('Only Passenger or Driver accounts can apply for Vehicle Owner access. Your current role will remain active after approval.');
     const db=this.db.userClient(r.user.accessToken);
     const {data:existing,error:lookupError}=await db.from('vehicle_owner_applications')
       .select('id,status').eq('user_id',r.user.id).maybeSingle();
@@ -36,6 +36,6 @@ export class OwnersController {
     const {data,error}=await db.from('vehicle_owner_applications')
       .insert({user_id:r.user.id,...payload}).select('*').single();
     if(error||!data)throw new BadRequestException(error?.message||'Owner application could not be submitted.');
-    return {message:'Vehicle Owner application submitted for administrator review.',application:data,resubmitted:false};
+    return {message:'Vehicle Owner application submitted for administrator review. Your existing account access will remain active after approval.',application:data,resubmitted:false};
   }
 }
