@@ -19,6 +19,7 @@
   };
   let activeTab='drivers';
   let placeRows=[];
+  let tabRows={};
   const button=(id,action)=>'<button class="button-mini '+(action==='rejected'||action==='false_alarm'||action==='failed'||action==='cancelled'?'danger':'dark')+'" data-id="'+driveEscape(id)+'" data-action="'+driveEscape(action)+'">'+driveEscape(action==='approved'?'Approve':action==='rejected'?'Reject':action==='acknowledged'?'Acknowledge':action==='resolved'?'Resolve':action==='false_alarm'?'False alarm':action==='paid'?'Mark paid':action==='failed'?'Mark failed':action==='cancelled'?'Cancel':action==='chat'?'Open chat':action)+'</button>';
   async function overview(){
     const data=await driveRequest('/admin/overview');
@@ -199,7 +200,9 @@
     document.querySelectorAll('[data-tab]').forEach(b=>b.classList.toggle('active',b.dataset.tab===tab));
     const config=configs[tab];$('adminContent').innerHTML='<div class="empty-state">Loading '+config.title.toLowerCase()+'…</div>';
     try{
+      tabRows[tab]=[];
       const rows=await driveRequest(config.url);
+      tabRows[tab]=rows;
       if(!rows.length){$('adminContent').innerHTML='<div class="empty-state">No records in this queue.</div>';return;}
       const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'');
       const body=rows.map(row=>{
@@ -214,9 +217,10 @@
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }
-        return '<tr>'+cells+actions+'</tr>';
+        return '<tr'+(config.preview?' data-document-id="'+driveEscape(row.id)+'"':'')+'>'+cells+actions+'</tr>';
       }).join('');
-      $('adminContent').innerHTML='<div class="toolbar"><h3 class="card-title">'+config.title+'</h3><span class="muted small">'+rows.length+' records</span></div><div class="table-wrap"><table><thead><tr>'+head+(config.actions||tab==='users'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+      const workflowNote=tab==='vehicles'?'<p class="muted small" style="margin:-6px 0 14px">Approval sequence: review the matching vehicle registration document in Owner documents first, then approve the vehicle.</p>':'';
+      $('adminContent').innerHTML=workflowNote+'<div class="toolbar"><h3 class="card-title">'+config.title+'</h3><span class="muted small">'+rows.length+' records</span></div><div class="table-wrap"><table><thead><tr>'+head+(config.actions||tab==='users'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
       $('adminContent').querySelectorAll('[data-id]').forEach(btn=>btn.addEventListener('click',()=>performAction(btn)));
     }catch(error){$('adminContent').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';}
   }
@@ -264,7 +268,37 @@
     try{
       await driveRequest(config.action+id+(activeTab==='users'?'/status':''),{method:'PATCH',body:JSON.stringify(body)});
       driveToast('Record updated.');await Promise.all([overview(),showTab(activeTab)]);
-    }catch(error){driveToast(error.message);btn.disabled=false;}
+    }catch(error){
+      btn.disabled=false;
+      const registrationGate=activeTab==='vehicles'&&action==='approved'&&
+        /Approve the vehicle registration document before approving this vehicle/i.test(error.message||'');
+      if(registrationGate){
+        const vehicleId=id;
+        await showTab('ownerDocs');
+        const matchingDocs=(tabRows.ownerDocs||[]).filter(doc=>
+          String(doc.vehicle_id)===String(vehicleId)&&doc.document_type==='vehicle_registration'
+        );
+        const documentToReview=matchingDocs.find(doc=>doc.verification_status==='pending')||matchingDocs[0];
+        if(documentToReview){
+          const target=Array.from($('adminContent').querySelectorAll('tr[data-document-id]'))
+            .find(row=>row.dataset.documentId===String(documentToReview.id));
+          if(target){
+            target.style.outline='2px solid #9fe870';
+            target.style.outlineOffset='-2px';
+            target.scrollIntoView({behavior:'smooth',block:'center'});
+          }
+          if(documentToReview.verification_status==='pending'){
+            driveToast('Review the highlighted vehicle registration document, then return to Vehicles.');
+          }else{
+            driveToast('A registration document exists with status '+documentToReview.verification_status+'. Check that it is linked to this vehicle.');
+          }
+        }else{
+          driveToast('No registration document was found for this vehicle. Ask the owner to upload it under Owner documents.');
+        }
+      }else{
+        driveToast(error.message);
+      }
+    }
   }
   document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>showTab(button.dataset.tab)));
   $('refreshAdmin').addEventListener('click',()=>Promise.all([overview(),showTab(activeTab)]).catch(error=>driveToast(error.message)));
