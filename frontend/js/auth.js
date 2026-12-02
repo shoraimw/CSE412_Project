@@ -71,7 +71,13 @@
       if(!window.supabase?.createClient)throw new Error('Google sign-in library could not be loaded. Refresh and try again.');
       const config=await driveRequest('/auth/config');
       const client=window.supabase.createClient(config.url,config.anonKey,{
-        auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:true,flowType:'pkce'}
+        auth:{
+          persistSession:true,
+          autoRefreshToken:false,
+          detectSessionInUrl:true,
+          flowType:'pkce',
+          storageKey:'drive-supabase-auth'
+        }
       });
       const {data,error}=await client.auth.signInWithOAuth({
         provider:'google',
