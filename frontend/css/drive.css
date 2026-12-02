@@ -310,3 +310,15 @@
 .assistant-action-stop span{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#f1f3f1;font-size:9px;font-weight:800}
 @media(max-width:560px){.assistant-voice-controls{flex-wrap:wrap;padding:10px 12px 0}.assistant-voice-controls label{width:100%}.assistant-voice-controls select{flex:1;min-width:0}.assistant-voice-controls .button{margin-left:0}.assistant-composer{grid-template-columns:1fr}.assistant-composer button{justify-content:center}}
 .assistant-voice-controls #assistantVoiceStop[hidden]{display:none!important}
+
+
+/* Accessible show/hide password control */
+.password-input-wrap{position:relative;display:flex;align-items:center;width:100%}
+.password-input-wrap input{padding-right:48px!important}
+.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#777;cursor:pointer;transition:background .15s ease,color .15s ease}
+.password-toggle:hover{background:#f2f2f2;color:#111}
+.password-toggle:focus-visible{outline:2px solid #111;outline-offset:2px}
+.password-toggle svg{display:block;width:18px;height:18px}
+.password-toggle .password-eye-off{display:none}
+.password-toggle[aria-pressed="true"] .password-eye{display:none}
+.password-toggle[aria-pressed="true"] .password-eye-off{display:block}
