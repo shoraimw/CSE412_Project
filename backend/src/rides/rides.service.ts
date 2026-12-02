@@ -2,6 +2,7 @@ import { BadRequestException,ForbiddenException,Injectable,NotFoundException,Ser
 import {DatabaseService} from '../database/database.service';
 import {FareService} from '../fare/fare.service';
 import {RoutesService} from '../routes/routes.service';
+import {SafetyService} from '../safety/safety.service';
 import {getDriveRuntimeConfig} from '../config/runtime-config';
 import {CreateRideDto,RideLocationDto} from './rides.dto';
 
@@ -9,7 +10,7 @@ type Role='passenger'|'driver'|'vehicle_owner'|'admin';
 function haversine(a:{lat:number;lng:number},b:{lat:number;lng:number}){const rad=(n:number)=>n*Math.PI/180;const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
 @Injectable()
 export class RidesService{
- constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService){}
+ constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService,@Inject(SafetyService) private readonly safety:SafetyService){}
  private db(token:string){return this.database.userClient(token);}
  private photonLabel(properties:any):string{
   const street=[properties.housenumber,properties.street].map((value:any)=>String(value||'').trim()).filter(Boolean).join(' ');
@@ -755,6 +756,16 @@ export class RidesService{
   if(status==='completed')patch.completed_at=new Date().toISOString();
   const {data,error}=await this.db(token).from('rides').update(patch).eq('id',id).eq('driver_id',userId).eq('status',ride.status).select('*').single();
   if(error||!data)throw new BadRequestException(error?.message||'Trip status could not be updated.');
+  let safetyNotification:any=null;
+  if(status==='in_progress'){
+    try{safetyNotification=await this.safety.notifyRideStart(id);}
+    catch(error){
+      safetyNotification={
+        notificationDelivery:'FAILED',
+        message:error instanceof Error?error.message:'Women Safety SMS notification could not be started.'
+      };
+    }
+  }
   if(status==='completed'){
     try{
       const finalFare=await this.finalizeFare(userId,token,id,role);
@@ -763,7 +774,7 @@ export class RidesService{
       return {...ride,...data,fareFinalizationPending:true,fareWarning:error instanceof Error?error.message:'Final fare calculation is pending.'};
     }
   }
-  return {...ride,...data};
+  return {...ride,...data,...(safetyNotification?{safetyNotification}:{})};
  }
  async finalizeFare(userId:string,token:string,id:string,role:Role){
   if(role!=='driver')throw new ForbiddenException('Only the assigned driver can finalize a ride fare.');
