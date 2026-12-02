@@ -128,8 +128,14 @@ export class SafetyService{
     if(existing.status==='COMPLETED'){
       const {error}=await db.from('safety_trip_sessions').update(sessionPayload).eq('id',existing.id).eq('user_id',userId);
       if(error)throw new BadRequestException(error.message);
-    }else if(!ride.started_at&&ride.status!=='in_progress'){
-      const {error}=await db.from('safety_trip_sessions').update({ride_id:ride.id}).eq('id',existing.id).eq('user_id',userId);
+    }else{
+      const updates:any={ride_id:ride.id};
+      if(ride.status==='in_progress'){
+        updates.started_at=ride.started_at||now.toISOString();
+        updates.expected_arrival_at=new Date(now.getTime()+(duration+10)*60000).toISOString();
+        updates.status='ACTIVE';
+      }
+      const {error}=await db.from('safety_trip_sessions').update(updates).eq('id',existing.id).eq('user_id',userId);
       if(error)throw new BadRequestException(error.message);
     }
   }else{
