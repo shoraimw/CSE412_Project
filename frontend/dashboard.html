@@ -72,5 +72,17 @@
     <button class="button button-dark" type="submit" id="paymentSubmit">Submit transaction ID</button>
   </form>
 </dialog>
+<dialog id="womenSafetyDialog" class="card" aria-labelledby="womenSafetyDialogTitle" aria-modal="true" style="width:min(620px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #ddd;border-radius:16px">
+  <form id="womenSafetyForm" class="stack">
+    <div class="toolbar"><div><p class="eyebrow">PERSONAL SAFETY</p><h2 class="card-title" id="womenSafetyDialogTitle">Set up Women Safety Mode</h2></div><button type="button" class="button-mini" id="closeWomenSafetyDialog">Close</button></div>
+    <p class="muted small">Choose up to 10 people who can receive your private live-trip link. You can add just one person or as many as you need. Automatic sharing starts when your ride is marked In Progress.</p>
+    <label class="check-row"><input type="checkbox" id="womenSafetyAutoShare" checked> Automatically share my live location with these contacts during trips</label>
+    <div id="womenSafetyContactRows" class="stack"></div>
+    <button type="button" class="button button-outline button-small" id="addWomenSafetyContact">+ Add another contact</button>
+    <div class="message" id="womenSafetyDialogMessage" aria-live="polite"></div>
+    <div class="row-actions"><button type="button" class="button button-outline" id="cancelWomenSafety">Not now</button><button type="submit" class="button button-dark" id="saveWomenSafety">Save and enable</button></div>
+    <p class="muted small">Real SMS requires a configured DRIVE SMS gateway. Without one, DRIVE will clearly show Demo mode and will not claim that a text message was sent.</p>
+  </form>
+</dialog>
 <nav class="mobile-nav"><a href="index.html"><strong>⌂</strong>Ride</a><a href="dashboard.html"><strong>◷</strong>Trips</a><a href="vehicles.html"><strong>▰</strong>Rent</a><a href="profile.html"><strong>◉</strong>Account</a></nav>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/ride-notifications.js"></script><script src="js/ride-chat.js"></script><script src="js/safety-chat.js"></script><script src="js/trip-map.js"></script><script src="js/dashboard.js"></script></body></html>
