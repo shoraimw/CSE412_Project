@@ -710,7 +710,7 @@
             ?(emergencyContacts.length?'Women Safety Mode enabled. Your live trip link will be shared automatically when a ride starts.':'Women Safety Mode enabled. Add at least one emergency contact to activate automatic sharing.')
             :'Women Safety Mode enabled. Automatic live location sharing is off; you can still share a trip manually.';
           $('safetyMessage').className='message success';
-          const activeRide=currentRides.find(ride=>ride.status==='in_progress'&&ride.rideId);
+          const activeRide=currentRides.find(ride=>ride.status==='in_progress'&&ride.rideId&&ride.womenSafetyPreference===true);
           if(autoShare&&emergencyContacts.length&&activeRide){
             safetyAutoShareInFlight=true;
             try{
@@ -785,7 +785,7 @@
       // Automatic sharing starts only after the passenger's ride is marked in progress.
       const activeRide=settings.womenSafetyEnabled&&settings.autoShareLocation===true&&
         Array.isArray(settings.emergencyContacts)&&settings.emergencyContacts.length
-        ?rides.find(ride=>ride.status==='in_progress'&&ride.rideId):null;
+        ?rides.find(ride=>ride.status==='in_progress'&&ride.rideId&&ride.womenSafetyPreference===true):null;
       const matchingSession=activeRide&&safetySessions.find(session=>
         (session.rideId&&session.rideId===activeRide.rideId)||
         (session.rideRequestId&&session.rideRequestId===activeRide.requestId)
