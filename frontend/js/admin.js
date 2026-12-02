@@ -20,7 +20,7 @@
   let activeTab='drivers';
   let placeRows=[];
   let tabRows={};
-  const button=(id,action)=>'<button class="button-mini '+(action==='rejected'||action==='false_alarm'||action==='failed'||action==='cancelled'?'danger':'dark')+'" data-id="'+driveEscape(id)+'" data-action="'+driveEscape(action)+'">'+driveEscape(action==='approved'?'Approve':action==='rejected'?'Reject':action==='acknowledged'?'Acknowledge':action==='resolved'?'Resolve':action==='false_alarm'?'False alarm':action==='paid'?'Mark paid':action==='failed'?'Mark failed':action==='cancelled'?'Cancel':action==='chat'?'Open chat':action)+'</button>';
+  const button=(id,action,labelOverride)=>'<button class="button-mini '+(action==='rejected'||action==='false_alarm'||action==='failed'||action==='cancelled'?'danger':'dark')+'" data-id="'+driveEscape(id)+'" data-action="'+driveEscape(action)+'">'+driveEscape(labelOverride||(action==='approved'?'Approve':action==='rejected'?'Reject':action==='acknowledged'?'Acknowledge':action==='resolved'?'Resolve':action==='false_alarm'?'False alarm':action==='paid'?'Mark paid':action==='failed'?'Mark failed':action==='cancelled'?'Cancel':action==='completed'?'Mark completed':action==='in_review'?'Mark in review':action==='open'?'Reopen':action==='chat'?'Open chat':action))+'</button>';
   async function overview(){
     const data=await driveRequest('/admin/overview');
     const names={users:'Users',pendingDrivers:'Driver applications',pendingOwners:'Owner applications',pendingVehicles:'Vehicles to verify',activeRides:'Active rides',pendingRentals:'Rental requests',activeSafetyAlerts:'Open safety alerts',pendingPayments:'Pending payments'};
@@ -246,7 +246,13 @@
             else if(row.status==='active')availableActions=['completed','cancelled'];
             else availableActions=[];
           }
-          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a)).join('')+'</div></td>';
+          if(tab==='supportCases'){
+            if(row.status==='open')availableActions=['in_review','resolved','rejected'];
+            else if(row.status==='in_review')availableActions=['open','resolved','rejected'];
+            else if(['resolved','rejected'].includes(row.status))availableActions=['in_review'];
+            else availableActions=[];
+          }
+          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a,tab==='users'&&a==='toggle'?(row.is_active?'Suspend':'Reactivate'):undefined)).join('')+'</div></td>';
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }
