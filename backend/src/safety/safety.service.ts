@@ -1,6 +1,8 @@
 import { BadRequestException,ForbiddenException,Injectable,NotFoundException,ServiceUnavailableException, Inject } from '@nestjs/common';
 import {createHash,randomBytes,randomUUID} from 'crypto';
+import {Buffer} from 'node:buffer';
 import {DatabaseService} from '../database/database.service';
+import {getDriveRuntimeConfig} from '../config/runtime-config';
 import {CreateSafetyTripDto,GeoPointDto,SafetyContactDto,SafetySettingsDto,SosDto} from './safety.dto';
 type Contact={id:string;name:string;phone:string;relation:string};
 type Role='passenger'|'driver'|'vehicle_owner'|'admin';
@@ -10,9 +12,79 @@ function segmentDistance(point:GeoPointDto,start:GeoPointDto,end:GeoPointDto){co
 export class SafetyService{
  constructor(@Inject(DatabaseService) private readonly database:DatabaseService){}
  private db(token:string){return this.database.userClient(token);}
+ private normalizeSmsPhone(value:string):string|null{
+  const cleaned=String(value||'').trim().replace(/[()\s-]/g,'');
+  const digits=cleaned.replace(/\D/g,'');
+  if(cleaned.startsWith('+'))return digits.length>=8&&digits.length<=15?'+'+digits:null;
+  if(digits.startsWith('880')&&digits.length===13)return '+'+digits;
+  if(digits.startsWith('0')&&digits.length===11)return '+880'+digits.slice(1);
+  return digits.length>=8&&digits.length<=15?'+'+digits:null;
+ }
+ private async sendSafetySms(phone:string,body:string):Promise<{status:'sent'|'failed'|'demo';reason?:string}>{
+  const config=getDriveRuntimeConfig();
+  if(!config.twilioAccountSid||!config.twilioAuthToken||!config.twilioFromNumber)return {status:'demo'};
+  const to=this.normalizeSmsPhone(phone);
+  if(!to)return {status:'failed',reason:'Invalid phone number format.'};
+  try{
+   const endpoint='https://api.twilio.com/2010-04-01/Accounts/'+encodeURIComponent(config.twilioAccountSid)+'/Messages.json';
+   const response=await fetch(endpoint,{
+    method:'POST',
+    headers:{
+     Authorization:'Basic '+Buffer.from(config.twilioAccountSid+':'+config.twilioAuthToken).toString('base64'),
+     'Content-Type':'application/x-www-form-urlencoded'
+    },
+    body:new URLSearchParams({To:to,From:config.twilioFromNumber,Body:body}).toString()
+   });
+   const payload:any=await response.json().catch(()=>({}));
+   if(!response.ok)return {status:'failed',reason:typeof payload.message==='string'?payload.message.slice(0,180):'SMS provider rejected the message.'};
+   return {status:'sent'};
+  }catch{return {status:'failed',reason:'SMS provider could not be reached.'};}
+ }
  private async tripHasStarted(db:any,trip:any){if(!trip.ride_request_id)return true;const query=db.from('rides').select('status').limit(1);const {data,error}=trip.ride_id?await query.eq('id',trip.ride_id).maybeSingle():await query.eq('request_id',trip.ride_request_id).maybeSingle();if(error)throw new ServiceUnavailableException(error.message);return data?.status==='in_progress';}
- async getSettings(userId:string,token:string){const db=this.db(token);const [{data:p,error:pe},{data:c,error:ce}]=await Promise.all([db.from('user_safety_preferences').select('*').eq('user_id',userId).maybeSingle(),db.from('trusted_contacts').select('id,contact_name,phone,relationship,contact_type').eq('user_id',userId).order('created_at')]);if(pe||ce)throw new ServiceUnavailableException(pe?.message||ce?.message);const contacts=c||[];const map=(x:any)=>({id:x.id,name:x.contact_name,phone:x.phone,relation:x.relationship||'Trusted contact'});return {womenSafetyEnabled:p?.women_safety_enabled??false,preferVerifiedDrivers:p?.prefer_verified_drivers??true,trustedContacts:contacts.filter(x=>x.contact_type==='trusted').map(map),emergencyContacts:contacts.filter(x=>x.contact_type==='emergency').map(map)};}
- async saveSettings(userId:string,token:string,dto:SafetySettingsDto){const db=this.db(token);const prefs={user_id:userId,women_safety_enabled:dto.womenSafetyEnabled??false,prefer_verified_drivers:dto.preferVerifiedDrivers??true};const {error:pe}=await db.from('user_safety_preferences').upsert(prefs,{onConflict:'user_id'});if(pe)throw new BadRequestException(pe.message);const replace=async(type:'trusted'|'emergency',incoming:SafetyContactDto[]|undefined)=>{if(incoming===undefined)return;const {error:de}=await db.from('trusted_contacts').delete().eq('user_id',userId).eq('contact_type',type);if(de)throw new BadRequestException(de.message);if(!incoming.length)return;const rows=incoming.map(x=>({user_id:userId,contact_name:x.name.trim(),phone:x.phone.trim(),relationship:x.relation?.trim()||null,contact_type:type}));const {error:ie}=await db.from('trusted_contacts').insert(rows);if(ie)throw new BadRequestException(ie.message);};await replace('trusted',dto.trustedContacts);await replace('emergency',dto.emergencyContacts);return this.getSettings(userId,token);}
+ async getSettings(userId:string,token:string){
+  const db=this.db(token);
+  const [{data:p,error:pe},{data:c,error:ce}]=await Promise.all([
+   db.from('user_safety_preferences').select('*').eq('user_id',userId).maybeSingle(),
+   db.from('trusted_contacts').select('id,contact_name,phone,relationship,contact_type').eq('user_id',userId).order('created_at')
+  ]);
+  if(pe||ce)throw new ServiceUnavailableException(pe?.message||ce?.message);
+  const contacts=c||[];
+  const map=(x:any)=>({id:x.id,name:x.contact_name,phone:x.phone,relation:x.relationship||'Trusted contact'});
+  return {
+   womenSafetyEnabled:p?.women_safety_enabled??false,
+   preferVerifiedDrivers:p?.prefer_verified_drivers??true,
+   autoShareLocation:p?.auto_share_location??false,
+   trustedContacts:contacts.filter(x=>x.contact_type==='trusted').map(map),
+   emergencyContacts:contacts.filter(x=>x.contact_type==='emergency').map(map)
+  };
+ }
+ async saveSettings(userId:string,token:string,dto:SafetySettingsDto){
+  const db=this.db(token);
+  const {data:existing,error:readError}=await db.from('user_safety_preferences')
+   .select('women_safety_enabled,prefer_verified_drivers,auto_share_location')
+   .eq('user_id',userId).maybeSingle();
+  if(readError)throw new ServiceUnavailableException(readError.message);
+  const prefs={
+   user_id:userId,
+   women_safety_enabled:dto.womenSafetyEnabled??existing?.women_safety_enabled??false,
+   prefer_verified_drivers:dto.preferVerifiedDrivers??existing?.prefer_verified_drivers??true,
+   auto_share_location:dto.autoShareLocation??existing?.auto_share_location??false
+  };
+  const {error:pe}=await db.from('user_safety_preferences').upsert(prefs,{onConflict:'user_id'});
+  if(pe)throw new BadRequestException(pe.message);
+  const replace=async(type:'trusted'|'emergency',incoming:SafetyContactDto[]|undefined)=>{
+   if(incoming===undefined)return;
+   const {error:de}=await db.from('trusted_contacts').delete().eq('user_id',userId).eq('contact_type',type);
+   if(de)throw new BadRequestException(de.message);
+   if(!incoming.length)return;
+   const rows=incoming.map(x=>({user_id:userId,contact_name:x.name.trim(),phone:x.phone.trim(),relationship:x.relation?.trim()||null,contact_type:type}));
+   const {error:ie}=await db.from('trusted_contacts').insert(rows);
+   if(ie)throw new BadRequestException(ie.message);
+  };
+  await replace('trusted',dto.trustedContacts);
+  await replace('emergency',dto.emergencyContacts);
+  return this.getSettings(userId,token);
+ }
  async getVerifiedDrivers(token:string){const {data,error}=await this.db(token).rpc('drive_verified_drivers');if(error)throw new ServiceUnavailableException(error.message);return data||[];}
  async startTrip(userId:string,token:string,dto:CreateSafetyTripDto){const now=new Date(),expected=new Date(now.getTime()+dto.estimatedDurationMinutes*60000);const point=dto.initialLocation;const payload={user_id:userId,destination:dto.destination.trim(),started_at:now.toISOString(),expected_arrival_at:expected.toISOString(),status:'ACTIVE',current_lat:point?.lat??null,current_lng:point?.lng??null,planned_route:dto.plannedRoute||[],warnings:[]};const {data,error}=await this.db(token).from('safety_trip_sessions').insert(payload).select('*').single();if(error||!data)throw new BadRequestException(error?.message||'Safety trip could not be started.');if(point)await this.db(token).from('safety_trip_locations').insert({safety_trip_id:data.id,user_id:userId,latitude:point.lat,longitude:point.lng});return {trip:this.formatTrip(data),monitoring:{routeDeviationEnabled:(dto.plannedRoute||[]).length>=2,routeDeviationThresholdMeters:500,delayGraceMinutes:10},note:(dto.plannedRoute||[]).length>=2?'Route deviation monitoring is enabled.':'Delay monitoring is enabled; add at least two planned route coordinates for deviation monitoring.'};}
  async getActiveTrips(userId:string,token:string){const db=this.db(token);const {data,error}=await db.from('safety_trip_sessions').select('*').eq('user_id',userId).neq('status','COMPLETED').order('started_at',{ascending:false});if(error)throw new ServiceUnavailableException(error.message);const trips=data||[];for(const trip of trips){const hasStarted=await this.tripHasStarted(db,trip);if(trip.status==='ACTIVE'&&hasStarted&&Date.now()>new Date(trip.expected_arrival_at).getTime()+10*60000){const warnings=[...(trip.warnings||[])];if(!warnings.some((w:any)=>w.type==='UNEXPECTED_DELAY'))warnings.push({id:randomUUID(),type:'UNEXPECTED_DELAY',message:'The trip is more than 10 minutes past its estimated arrival time.',createdAt:new Date().toISOString()});await db.from('safety_trip_sessions').update({status:'DELAYED',warnings,updated_at:new Date().toISOString()}).eq('id',trip.id).eq('user_id',userId);trip.status='DELAYED';trip.warnings=warnings;}}return trips.map(x=>this.formatTrip(x));}
@@ -27,9 +99,21 @@ export class SafetyService{
   const request=Array.isArray(ride.ride_requests)?ride.ride_requests[0]:ride.ride_requests;
   if(!request||request.passenger_id!==userId)throw new ForbiddenException('Only the passenger on this ride can share its location.');
   if(!['matched','driver_arriving','in_progress'].includes(ride.status))throw new BadRequestException('Only an active accepted ride can be shared.');
-  const {data:existing,error:sessionError}=await db.from('safety_trip_sessions')
-    .select('id,status').eq('user_id',userId).eq('ride_request_id',ride.request_id).maybeSingle();
-  if(sessionError)throw new ServiceUnavailableException(sessionError.message);
+
+  const [{data:existing,error:sessionError},{data:preference,error:preferenceError}]=await Promise.all([
+   db.from('safety_trip_sessions').select('id,status').eq('user_id',userId).eq('ride_request_id',ride.request_id).maybeSingle(),
+   db.from('user_safety_preferences').select('women_safety_enabled,auto_share_location').eq('user_id',userId).maybeSingle()
+  ]);
+  if(sessionError||preferenceError)throw new ServiceUnavailableException(sessionError?.message||preferenceError?.message);
+  const autoShare=preference?.women_safety_enabled===true&&preference?.auto_share_location===true;
+  let contacts:any[]=[];
+  if(autoShare){
+   const {data,error}=await db.from('trusted_contacts').select('id,contact_name,phone')
+    .eq('user_id',userId).eq('contact_type','emergency').order('created_at',{ascending:true}).limit(10);
+   if(error)throw new ServiceUnavailableException(error.message);
+   contacts=data||[];
+  }
+
   const now=new Date();
   const duration=Math.max(1,Number(request.estimated_duration_minutes||30));
   const sessionPayload={
@@ -45,7 +129,6 @@ export class SafetyService{
       const {error}=await db.from('safety_trip_sessions').update(sessionPayload).eq('id',existing.id).eq('user_id',userId);
       if(error)throw new BadRequestException(error.message);
     }else if(!ride.started_at&&ride.status!=='in_progress'){
-      // Keep the session attached to the ride; the ride-start trigger resets the ETA.
       const {error}=await db.from('safety_trip_sessions').update({ride_id:ride.id}).eq('id',existing.id).eq('user_id',userId);
       if(error)throw new BadRequestException(error.message);
     }
@@ -54,19 +137,53 @@ export class SafetyService{
     if(error||!created)throw new BadRequestException(error?.message||'Trip-sharing session could not be created.');
     safetyTripId=created.id;
   }
-  // A new share replaces the previous link for this ride so an old token cannot revive later.
+
   const {error:revokeError}=await db.from('trip_shares').delete().eq('safety_trip_id',safetyTripId).eq('user_id',userId);
   if(revokeError)throw new BadRequestException(revokeError.message);
   const shareToken=randomBytes(32).toString('hex');
   const tokenHash=createHash('sha256').update(shareToken).digest('hex');
   const expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
   const {error:shareError}=await db.from('trip_shares').insert({
-    safety_trip_id:safetyTripId,user_id:userId,token_hash:tokenHash,contact_ids:[],expires_at:expiresAt
+    safety_trip_id:safetyTripId,user_id:userId,token_hash:tokenHash,
+    contact_ids:contacts.map(contact=>contact.id),expires_at:expiresAt
   });
   if(shareError)throw new BadRequestException(shareError.message);
+
+  const config=getDriveRuntimeConfig();
+  const shareUrl=config.appBaseUrl.replace(/\/+$/,'')+'/shared-trip.html?token='+shareToken;
+  const smsResults:any[]=[];
+  for(const contact of contacts){
+   const body='DRIVE Women Safety: A trusted contact has shared a live trip with you. Destination: '+
+    String(request.destination_label||'Not specified')+'. Track live location: '+shareUrl+
+    '. This private link expires in 24 hours.';
+   const delivery=await this.sendSafetySms(contact.phone,body);
+   smsResults.push({contactId:contact.id,name:contact.contact_name,status:delivery.status,reason:delivery.reason});
+  }
+  const sentCount=smsResults.filter(result=>result.status==='sent').length;
+  const demoCount=smsResults.filter(result=>result.status==='demo').length;
+  const failedCount=smsResults.filter(result=>result.status==='failed').length;
+  let notificationDelivery='LINK_ONLY';
+  if(contacts.length){
+   if(sentCount===contacts.length)notificationDelivery='SENT';
+   else if(sentCount>0)notificationDelivery='PARTIAL';
+   else if(demoCount===contacts.length)notificationDelivery='DEMO_NOT_SENT';
+   else notificationDelivery='FAILED';
+  }
+  const message=notificationDelivery==='SENT'
+   ?'Your private live-trip link was sent by SMS to '+sentCount+' emergency contact(s).'
+   :notificationDelivery==='PARTIAL'
+    ?'The live-trip link was sent to '+sentCount+' contact(s); '+failedCount+' message(s) failed. Check the recipient numbers or SMS gateway.'
+    :notificationDelivery==='DEMO_NOT_SENT'
+     ?'Demo mode: the private live-trip link was created, but no SMS was sent because the DRIVE SMS gateway is not configured.'
+     :notificationDelivery==='FAILED'
+      ?'The private live-trip link was created, but SMS delivery failed. Check the SMS gateway configuration and recipient numbers.'
+      :'The private live-trip link was created. Add emergency contacts and enable automatic sharing to send SMS notifications.';
   return {
-    safetyTripId,shareToken,expiresAt,notificationDelivery:'USER_ACTION_REQUIRED',
-    message:'A private trip link is ready. Copy it and send it to a trusted contact. Location sharing stops when the ride ends or the link expires.'
+    safetyTripId,shareToken,shareUrl,expiresAt,
+    notificationDelivery,
+    smsConfigured:Boolean(config.twilioAccountSid&&config.twilioAuthToken&&config.twilioFromNumber),
+    smsResults,sentCount,failedCount,demoCount,
+    message
   };
  }
  async getSharedTrip(token:string){if(!/^[a-f0-9]{64}$/i.test(token))throw new NotFoundException('This trip-sharing link is invalid or expired.');const tokenHash=createHash('sha256').update(token).digest('hex');const {data,error}=await this.database.publicClient().rpc('drive_get_shared_trip',{p_token_hash:tokenHash});if(error||!data)throw new NotFoundException('This trip-sharing link is invalid or expired.');return data;}
