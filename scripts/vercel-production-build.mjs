@@ -67,4 +67,4 @@ writeFileSync(
   }),
 );
 
-console.log('DRIVE production output built for Vercel: static frontend + NestJS API + Gemini API adapter.');
+console.log('DRIVE production output built for Vercel: static frontend + NestJS API + Vercel AI Gateway adapter.');

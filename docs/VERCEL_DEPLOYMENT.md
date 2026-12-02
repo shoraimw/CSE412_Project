@@ -7,7 +7,7 @@
 - Routing: `/api/*` is handled by the NestJS function; static pages are served by Vercel
 - Function region: Singapore (`sin1`)
 - Database and authentication: Supabase project `CSE412_Project`
-- AI: DRIVE AI chat via Vercel AI Gateway using `zai/glm-4.7-flash`; voice transcription via the Gateway transcription endpoint
+- AI: DRIVE AI chat via Vercel AI Gateway using `zai/glm-4.7-flash` (Bedrock provider preferred); voice transcription via `openai/gpt-transcribe`
 
 ## Required Vercel production environment variables
 
@@ -20,7 +20,7 @@
 | `DRIVE_BKASH_NUMBER` | Manual bKash receiving number |
 | `DRIVE_FARE_FINALIZATION_SECRET` | High-entropy server-only fare finalization secret |
 
-Vercel OIDC is enabled for the project and is used by the Vercel AI Gateway adapter. Do not set a stale `AI_GATEWAY_API_KEY` when using OIDC. Do not expose server-only secrets in frontend variables.
+Vercel OIDC is enabled for the project and is used by the Vercel AI Gateway adapter. Do not set a stale `AI_GATEWAY_API_KEY` when using OIDC. Do not expose server-only secrets in frontend variables. The Vercel deployment supplies `VERCEL_OIDC_TOKEN` automatically; no `GEMINI_API_KEY` or Cloudflare AI binding is required. `AI_GATEWAY_API_KEY` is only an optional server-side fallback for local or non-Vercel environments.
 
 ## Payment scope
 

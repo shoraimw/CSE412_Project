@@ -65,8 +65,16 @@ async function driveRequest(path, options = {}) {
       const message = Array.isArray(payload.message) ? payload.message.join(', ') : payload.message;
       throw new Error(message || 'DRIVE AI is receiving requests too quickly. Please wait a moment and try again.');
     }
+    if ([502, 503, 504].includes(response.status)) {
+      throw new Error(path.startsWith('/assistant/voice')
+        ? 'Voice processing is temporarily unavailable. Please try a shorter recording or type your message.'
+        : 'DRIVE is temporarily unavailable. Please try again shortly.');
+    }
     const message = Array.isArray(payload.message) ? payload.message.join(', ') : payload.message;
-    throw new Error(message || 'The request could not be completed.');
+    if (message) throw new Error(message);
+    throw new Error(response.status >= 500
+      ? 'DRIVE server is temporarily unavailable. Please try again shortly.'
+      : 'The request could not be completed (HTTP ' + response.status + ').');
   }
   return payload;
 }

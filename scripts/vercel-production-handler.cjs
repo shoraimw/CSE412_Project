@@ -9,7 +9,15 @@ const { getCorsOptions } = require('./dist/config/cors');
 
 let appPromise;
 
-async function readProviderResponse(response, provider = 'AI provider') {
+function getGatewayToken() {
+  const token = String(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY || '').trim();
+  if (!token) {
+    throw new Error('Vercel AI Gateway authentication is not configured. Enable Vercel OIDC or set AI_GATEWAY_API_KEY.');
+  }
+  return token;
+}
+
+async function readProviderResponse(response, provider = 'Vercel AI Gateway') {
   const raw = await response.text();
   let payload = {};
   try {
@@ -19,115 +27,102 @@ async function readProviderResponse(response, provider = 'AI provider') {
   }
 
   if (!response.ok) {
-    const detail = payload?.error?.message || payload?.message || provider + ' request failed.';
+    const detail = payload?.error?.message
+      || payload?.message
+      || payload?.error?.type
+      || provider + ' request failed.';
     throw new Error(provider + ' request failed (' + response.status + '): ' + String(detail).slice(0, 500));
   }
   return payload;
 }
 
-async function runGeminiChat(input) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
-
-  const response = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+async function runGatewayChat(model, input) {
+  const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ' + apiKey,
+      Authorization: 'Bearer ' + getGatewayToken(),
       'Content-Type': 'application/json',
     },
-    signal: AbortSignal.timeout(45000),
+    signal: AbortSignal.timeout(10000),
     body: JSON.stringify({
-      model: process.env.GEMINI_MODEL || 'gemini-3.6-flash',
-      messages: input.messages,
+      model: String(process.env.DRIVE_AI_CHAT_MODEL || model || 'zai/glm-4.7-flash').trim(),
+      messages: Array.isArray(input.messages) ? input.messages : [],
       ...(Array.isArray(input.tools) && input.tools.length ? { tools: input.tools } : {}),
       ...(input.tool_choice ? { tool_choice: input.tool_choice } : {}),
-      ...(typeof input.parallel_tool_calls === 'boolean' ? { parallel_tool_calls: input.parallel_tool_calls } : {}),
       ...(Number.isFinite(Number(input.max_tokens)) ? { max_tokens: Number(input.max_tokens) } : {}),
       ...(Number.isFinite(Number(input.temperature)) ? { temperature: Number(input.temperature) } : {}),
-      reasoning_effort: 'low',
+      reasoning: { effort: 'low' },
+      providerOptions: {
+        gateway: {
+          only: ['bedrock'],
+        },
+      },
+      stream: false,
     }),
   });
 
-  return readProviderResponse(response, 'Gemini API');
+  return readProviderResponse(response, 'Vercel AI Gateway');
 }
 
-async function runGeminiTranscription(input) {
-  const apiKey = String(process.env.GEMINI_API_KEY || '').trim();
-  if (!apiKey) throw new Error('GEMINI_API_KEY is not configured.');
-
+async function runGatewayTranscription(model, input) {
   const audio = String(input.audio || '').trim();
-  if (!audio) throw new Error('Gemini transcription received an empty audio recording.');
+  if (!audio) throw new Error('AI Gateway transcription received an empty audio recording.');
 
-  const model = String(process.env.GEMINI_TRANSCRIBE_MODEL || 'gemini-3.6-flash').trim();
-  const mediaType = String(input.mediaType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  const rawMediaType = String(input.mediaType || 'audio/webm').split(';')[0].trim().toLowerCase();
+  const mediaTypeAliases = {
+    'audio/x-wav': 'audio/wav',
+    'audio/mp3': 'audio/mpeg',
+    'audio/m4a': 'audio/mp4',
+  };
+  const mediaType = mediaTypeAliases[rawMediaType] || rawMediaType;
   const supportedTypes = new Set([
-    'audio/webm', 'audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3',
-    'audio/mp4', 'audio/m4a', 'audio/ogg', 'audio/flac', 'audio/aac',
+    'audio/webm',
+    'audio/wav',
+    'audio/mpeg',
+    'audio/mp4',
+    'audio/ogg',
+    'audio/flac',
   ]);
-  const mimeType = supportedTypes.has(mediaType) ? mediaType : 'audio/webm';
-  const context = String(input.initial_prompt || '').trim();
-  const language = String(input.language || '').trim();
-  const prompt = [
-    'Transcribe the attached speech accurately and verbatim.',
-    'Return only the spoken words as plain text. Do not answer the speaker, summarize, translate, or add explanations.',
-    'Keep the original spoken language. If the speaker uses Bangla, write natural Bengali script; if the speaker uses Banglish/English, preserve the spoken wording.',
-    language && language !== 'auto' ? 'The expected spoken language is ' + language + '.' : 'Automatically detect the spoken language.',
-    context ? 'Vocabulary and location-name context: ' + context : '',
-  ].filter(Boolean).join(' ');
-
-  const response = await fetch(
-    'https://generativelanguage.googleapis.com/v1beta/models/' + encodeURIComponent(model) + ':generateContent',
-    {
-      method: 'POST',
-      headers: {
-        'x-goog-api-key': apiKey,
-        'Content-Type': 'application/json',
-      },
-      signal: AbortSignal.timeout(50000),
-      body: JSON.stringify({
-        contents: [{
-          role: 'user',
-          parts: [
-            { text: prompt },
-            { inlineData: { mimeType, data: audio } },
-          ],
-        }],
-        generationConfig: {
-          temperature: 0,
-          maxOutputTokens: 2048,
-        },
-      }),
-    },
-  );
-
-  const result = await readProviderResponse(response, 'Gemini transcription');
-  const transcript = (result.candidates?.[0]?.content?.parts || [])
-    .map(part => typeof part.text === 'string' ? part.text : '')
-    .filter(Boolean)
-    .join(' ')
-    .trim();
-
-  if (!transcript) {
-    const reason = result.candidates?.[0]?.finishReason || result.promptFeedback?.blockReason || 'empty model response';
-    throw new Error('Gemini transcription returned no transcript (' + String(reason) + ').');
+  if (!supportedTypes.has(mediaType)) {
+    throw new Error('Unsupported voice recording format: ' + mediaType + '. Please use WebM or MP4 audio.');
   }
 
+  const response = await fetch('https://ai-gateway.vercel.sh/v4/ai/transcription-model', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer ' + getGatewayToken(),
+      'ai-gateway-protocol-version': '0.0.1',
+      'ai-transcription-model-specification-version': '4',
+      'ai-model-id': String(process.env.DRIVE_AI_TRANSCRIBE_MODEL || model || 'openai/gpt-transcribe').trim(),
+      'Content-Type': 'application/json',
+    },
+    signal: AbortSignal.timeout(22000),
+    body: JSON.stringify({ audio, mediaType }),
+  });
+
+  const result = await readProviderResponse(response, 'Vercel AI Gateway transcription');
+  const transcript = String(result.text || '').trim();
+  if (!transcript) throw new Error('Vercel AI Gateway transcription returned no transcript.');
+
+  const language = String(result.language || input.language || 'auto').toLowerCase().split('-')[0];
+  const duration = Number(result.durationInSeconds);
   return {
     text: transcript,
-    language: language || 'auto',
-    transcription_info: { language: language || 'auto' },
+    language,
+    transcription_info: {
+      language,
+      ...(Number.isFinite(duration) ? { duration } : {}),
+    },
   };
 }
 
-const geminiApi = {
+const gatewayApi = {
   run(model, input) {
-    if (!process.env.GEMINI_API_KEY) {
-      throw new Error('GEMINI_API_KEY is not configured.');
+    const payload = input || {};
+    if (payload.task === 'transcribe' || /transcrib|whisper/i.test(String(model || ''))) {
+      return runGatewayTranscription(model, payload);
     }
-    if (input?.task === 'transcribe' || String(model).toLowerCase().includes('whisper')) {
-      return runGeminiTranscription(input || {});
-    }
-    return runGeminiChat(input || {});
+    return runGatewayChat(model, payload);
   },
 };
 
@@ -136,11 +131,11 @@ async function bootstrap() {
     supabaseUrl: process.env.SUPABASE_URL || '',
     supabaseAnonKey: process.env.SUPABASE_ANON_KEY || '',
     supabaseServiceRoleKey: process.env.SUPABASE_SERVICE_ROLE_KEY || '',
-    corsOrigin: process.env.CORS_ORIGIN || 'https://drive-platform-rouge.vercel.app',
-    appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-platform-rouge.vercel.app',
+    corsOrigin: process.env.CORS_ORIGIN || 'https://drive-ewu.vercel.app',
+    appBaseUrl: process.env.DRIVE_PUBLIC_URL || 'https://drive-ewu.vercel.app',
     driveFareFinalizationSecret: process.env.DRIVE_FARE_FINALIZATION_SECRET || '',
     driveBkashNumber: process.env.DRIVE_BKASH_NUMBER || '',
-    ai: geminiApi,
+    ai: gatewayApi,
     nodeEnv: 'production',
   });
 

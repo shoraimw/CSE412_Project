@@ -576,7 +576,7 @@
     status.className = 'assistant-input-note';
     status.textContent = 'Transcribing your voice and planning your journey…';
     const thinking = element('article', 'assistant-message assistant assistant-thinking');
-    thinking.append(element('span', 'assistant-speaker', 'DRIVE AI'), element('p', '', 'Listening…'));
+    thinking.append(element('span', 'assistant-speaker', 'DRIVE AI'), element('p', '', 'Transcribing your voice…'));
     messageList.appendChild(thinking);
     messageList.scrollTop = messageList.scrollHeight;
 
@@ -636,7 +636,11 @@
         : 'Voice message understood. You can keep chatting in text or voice.';
     } catch (error) {
       thinking.remove();
-      const message = error.message || 'Voice transcription is temporarily unavailable.';
+      const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? 'Voice processing took too long. Please record a shorter message and try again.'
+        : /Failed to fetch|NetworkError/i.test(error?.message || '')
+          ? 'Could not reach DRIVE AI. Check your internet connection and try again.'
+          : error.message || 'Voice transcription is temporarily unavailable.';
       if (isGatewayBillingBlocked(message)) {
         voiceModeEnabled = false;
         window.speechSynthesis?.cancel();
