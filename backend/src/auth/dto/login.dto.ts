@@ -11,12 +11,6 @@ export class VerifyEmailOtpDto {
   @IsEmail() @MaxLength(254) email!: string;
   @IsString() @Length(6, 6) token!: string;
 }
-export class PhoneOtpDto {
-  @IsString() @Matches(/^\+[1-9]\d{7,14}$/) phone!: string;
-}
-export class VerifyPhoneOtpDto extends PhoneOtpDto {
-  @IsString() @Length(6, 6) token!: string;
-}
 export class UpdatePasswordDto {
   @IsString() @MinLength(8) @MaxLength(72) password!: string;
 }
