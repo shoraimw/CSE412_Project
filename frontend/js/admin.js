@@ -2,11 +2,11 @@
   if(!driveRequireAuth('admin.html'))return;
   const $=id=>document.getElementById(id);
   const configs={
-    drivers:{url:'/admin/driver-applications',title:'Driver applications',cols:['Applicant','Licence reference','Vehicle','Experience','Submitted'],map:r=>[r.profiles?.full_name||r.user_id,r.license_number,r.requested_vehicle_type,r.experience_years+' years',driveDate(r.created_at)],action:'/admin/driver-applications/',actions:['approved','rejected']},
-    owners:{url:'/admin/owner-applications',title:'Vehicle owner applications',cols:['Applicant','Business','Phone','Address','Submitted'],map:r=>[r.profiles?.full_name||r.user_id,r.business_name,r.contact_phone,r.business_address,driveDate(r.created_at)],action:'/admin/owner-applications/',actions:['approved','rejected']},
+    drivers:{url:'/admin/driver-applications',title:'Driver applications',cols:['Applicant','Licence reference','Vehicle','Experience','Submitted','Status'],map:r=>[r.profiles?.full_name||r.user_id,r.license_number,r.requested_vehicle_type,r.experience_years+' years',driveDate(r.created_at),r.status],action:'/admin/driver-applications/',actions:['approved','rejected']},
+    owners:{url:'/admin/owner-applications',title:'Vehicle owner applications',cols:['Applicant','Business','Phone','Address','Submitted','Status'],map:r=>[r.profiles?.full_name||r.user_id,r.business_name,r.contact_phone,r.business_address,driveDate(r.created_at),r.status],action:'/admin/owner-applications/',actions:['approved','rejected']},
     driverDocs:{url:'/admin/driver-documents',title:'Driver verification documents',cols:['Applicant','Document','Status','Submitted'],map:r=>[r.profile?.full_name||r.driver_id,r.document_type,r.verification_status,driveDate(r.created_at)],action:'/admin/driver-documents/',actions:['approved','rejected'],preview:true},
     ownerDocs:{url:'/admin/owner-documents',title:'Owner verification documents',cols:['Applicant','Document','Vehicle ID','Status','Submitted'],map:r=>[r.profile?.full_name||r.owner_id,r.document_type,r.vehicle_id||'Owner identity',r.verification_status,driveDate(r.created_at)],action:'/admin/owner-documents/',actions:['approved','rejected'],preview:true},
-    vehicles:{url:'/admin/vehicles',title:'Vehicle verification',cols:['Vehicle','Registration','Owner','City','Submitted'],map:r=>[(r.make||'')+' '+(r.model||''),r.plate_number,r.owner?.full_name||r.owner_id,r.city,driveDate(r.created_at)],action:'/admin/vehicles/',actions:['approved','rejected']},
+    vehicles:{url:'/admin/vehicles',title:'Vehicle verification',cols:['Vehicle','Registration','Owner','City','Submitted','Status'],map:r=>[(r.make||'')+' '+(r.model||''),r.plate_number,r.owner?.full_name||r.owner_id,r.city,driveDate(r.created_at),r.verification_status],action:'/admin/vehicles/',actions:['approved','rejected']},
     safety:{url:'/admin/safety-alerts',title:'Safety alerts',cols:['Type','User','Message','Created','Status'],map:r=>[r.alert_type,r.profiles?.full_name||r.user_id,r.message||'—',driveDate(r.created_at),r.status],action:'/admin/safety-alerts/',actions:['acknowledged','resolved','false_alarm','chat']},
     payments:{url:'/admin/payments',title:'Payments and verification records',cols:['Payer','Customer phone','Purpose','Amount','Method','Transaction reference','Payment status','Gateway status','Settlement BDT','Risk','Created'],map:r=>[r.payer?.full_name||r.user_id,r.payer?.phone||'—',r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Cash dispute · Driver reports not received':r.gateway_payload?.purpose==='cancellation_fee'?'Cancellation fee':r.ride_id?'Ride fare':'Rental payment',r.currency==='BDT'?driveMoney(r.amount):Number(r.amount).toFixed(2)+' '+r.currency,r.method+(r.gateway_name==='demo'?' · DEMO':''),r.provider_reference||r.gateway_transaction_id||'—',r.status,r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Needs admin review':r.gateway_status||'Manual',r.gateway_amount_bdt==null?'—':driveMoney(r.gateway_amount_bdt),Number(r.gateway_payload?.riskLevel||0)===1?'Review required':'—',driveDate(r.created_at)],action:'/admin/payments/',actions:['paid','failed']},
     users:{url:'/admin/users',title:'User accounts',cols:['Name','Phone','Role','Joined','Account'],map:r=>[r.full_name,r.phone||'—',r.role,driveDate(r.created_at),r.is_active?'Active':'Disabled'],action:'/admin/users/',actions:['toggle']},
@@ -19,11 +19,37 @@
   };
   let activeTab='drivers';
   let placeRows=[];
-  const button=(id,action)=>'<button class="button-mini '+(action==='rejected'||action==='false_alarm'||action==='failed'||action==='cancelled'?'danger':'dark')+'" data-id="'+driveEscape(id)+'" data-action="'+driveEscape(action)+'">'+driveEscape(action==='approved'?'Approve':action==='rejected'?'Reject':action==='acknowledged'?'Acknowledge':action==='resolved'?'Resolve':action==='false_alarm'?'False alarm':action==='paid'?'Mark paid':action==='failed'?'Mark failed':action==='cancelled'?'Cancel':action==='chat'?'Open chat':action)+'</button>';
+  let adminRefreshTimer=null;
+  let previousOverviewCounts=null;
+  const statusIndexes={drivers:5,owners:5,driverDocs:2,ownerDocs:3,vehicles:5,safety:4,payments:6,users:4,rides:5,rentals:4,supportCases:5};
+  const statusPill=value=>{
+    const raw=String(value??'unknown').toLowerCase().replaceAll(' ','_');
+    const tone=['approved','active','completed','paid','resolved'].includes(raw)?'success':raw==='pending'?'pending':['rejected','cancelled','failed','disabled','false_alarm'].includes(raw)?'danger':['open','acknowledged','in_review','requested','matched','driver_arriving','in_progress','admin_review'].includes(raw)?'warning':'';
+    return '<span class="pill '+tone+'">'+driveEscape(String(value??'unknown').replaceAll('_',' '))+'</span>';
+  };
+  const button=(id,action,label)=>'<button class="button-mini '+(action==='rejected'||action==='false_alarm'||action==='failed'||action==='cancelled'?'danger':'dark')+'" data-id="'+driveEscape(id)+'" data-action="'+driveEscape(action)+'">'+driveEscape(label|| (action==='approved'?'Approve':action==='rejected'?'Reject':action==='acknowledged'?'Acknowledge':action==='resolved'?'Resolve':action==='false_alarm'?'False alarm':action==='paid'?'Mark paid':action==='failed'?'Mark failed':action==='cancelled'?'Cancel':action==='chat'?'Open chat':action))+'</button>';
+  const overviewNotices={
+    pendingDrivers:{title:'New driver application',message:'A new driver application is waiting for review.',icon:'🚘'},
+    pendingOwners:{title:'New owner application',message:'A new vehicle owner application is waiting for review.',icon:'🏢'},
+    pendingVehicles:{title:'Vehicle awaiting review',message:'A vehicle verification request is waiting for review.',icon:'🚗'},
+    activeSafetyAlerts:{title:'New safety alert',message:'A new SOS or safety alert needs administrator attention.',icon:'🆘'},
+    pendingPayments:{title:'Payment needs review',message:'A payment verification or cash dispute is waiting for review.',icon:'💳'},
+    pendingRentals:{title:'New rental request',message:'A rental booking is waiting for administrator review.',icon:'🔑'}
+  };
   async function overview(){
     const data=await driveRequest('/admin/overview');
+    const counts=data.counts||{};
+    if(previousOverviewCounts){
+      const eventId=String(data.generatedAt||Date.now());
+      Object.entries(overviewNotices).forEach(([key,notice])=>{
+        if(Number(counts[key]||0)>Number(previousOverviewCounts[key]||0)){
+          window.driveNotifyRide?.('admin-'+key+'-'+eventId,'notice','driver',notice);
+        }
+      });
+    }
+    previousOverviewCounts={...counts};
     const names={users:'Users',pendingDrivers:'Driver applications',pendingOwners:'Owner applications',pendingVehicles:'Vehicles to verify',activeRides:'Active rides',pendingRentals:'Rental requests',activeSafetyAlerts:'Open safety alerts',pendingPayments:'Pending payments'};
-    $('adminStats').innerHTML=Object.entries(names).map(([key,label])=>'<div class="stat"><span>'+label+'</span><strong>'+Number(data.counts?.[key]||0).toLocaleString()+'</strong></div>').join('');
+    $('adminStats').innerHTML=Object.entries(names).map(([key,label])=>'<div class="stat"><span>'+label+'</span><strong>'+Number(counts[key]||0).toLocaleString()+'</strong></div>').join('');
     $('adminUpdated').textContent='Updated '+driveDate(data.generatedAt);
   }
   async function showPricing(){
@@ -203,14 +229,20 @@
       if(!rows.length){$('adminContent').innerHTML='<div class="empty-state">No records in this queue.</div>';return;}
       const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'');
       const body=rows.map(row=>{
-        const cells=config.map(row).map(v=>'<td>'+driveEscape(v??'—')+'</td>').join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
+        const cells=config.map(row).map((v,index)=>'<td>'+(statusIndexes[tab]===index?statusPill(v):driveEscape(v??'—'))+'</td>').join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
         let actions='';
         if(config.actions){
           let availableActions=config.actions;
+          if(['drivers','owners'].includes(tab)&&row.status!=='pending')availableActions=[];
+          if(['driverDocs','ownerDocs'].includes(tab)&&row.verification_status!=='pending')availableActions=[];
+          if(tab==='vehicles'&&row.verification_status!=='pending')availableActions=[];
           if(tab==='payments'&&row.status!=='pending')availableActions=[];
-          if(tab==='rides'&&['completed','cancelled'].includes(row.ride?.status||row.status))availableActions=[];
+          if(tab==='rides'&&['completed','cancelled','rejected'].includes(row.ride?.status||row.status))availableActions=[];
+          if(tab==='rentals')availableActions=({pending:['approved','rejected','cancelled'],approved:['cancelled'],active:['completed','cancelled']})[row.status]||[];
+          if(tab==='supportCases')availableActions=({pending:['in_review','resolved','rejected'],in_review:['resolved','rejected']})[row.status]||[];
           if(tab==='safety')availableActions=['chat',...(row.status==='open'?['acknowledged']:[]),...(['open','acknowledged'].includes(row.status)?['resolved','false_alarm']:[])];
-          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a)).join('')+'</div></td>';
+          if(tab==='users'&&row.role==='admin')availableActions=[];
+          actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a,tab==='users'?(row.is_active?'Suspend':'Reactivate'):undefined)).join('')+'</div></td>';
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }
@@ -268,11 +300,17 @@
   }
   document.querySelectorAll('[data-tab]').forEach(button=>button.addEventListener('click',()=>showTab(button.dataset.tab)));
   $('refreshAdmin').addEventListener('click',()=>Promise.all([overview(),showTab(activeTab)]).catch(error=>driveToast(error.message)));
-  setInterval(()=>{if(!document.hidden&&['safety','payments'].includes(activeTab))showTab(activeTab).catch(error=>driveToast(error.message));},5000);
   $('logoutButton').addEventListener('click',()=>{driveClearSession();location.href='index.html';});
-  driveRequest('/users/me').then(user=>{
+  driveRequest('/users/me').then(async user=>{
     if(user.role!=='admin'){driveClearSession();location.href='login.html?next=admin.html';return;}
     $('adminIdentity').textContent=user.full_name||'Administrator';
-    return Promise.all([overview(),showTab('drivers')]);
+    await Promise.all([overview(),showTab('drivers')]);
+    adminRefreshTimer=setInterval(async()=>{
+      if(document.hidden)return;
+      try{
+        await overview();
+        if(['safety','payments'].includes(activeTab))await showTab(activeTab);
+      }catch(error){console.warn('DRIVE admin background refresh:',error.message);}
+    },10000);
   }).catch(error=>{$('adminContent').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';});
 })();

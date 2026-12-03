@@ -2,6 +2,8 @@
   if (!driveRequireAuth('owner.html')) return;
   const $=id=>document.getElementById(id);
   const statusClass=s=>['approved','active','completed'].includes(s)?'success':['pending'].includes(s)?'warning':['rejected','cancelled'].includes(s)?'danger':'';
+  const knownBookingStatuses=new Map();
+  let firstBookingLoad=true;
   async function load(){
     try{
       const user=await driveRequest('/users/me');
@@ -117,6 +119,15 @@
         $('vehicleDocumentsState').innerHTML=vehicleDocs.length?vehicleDocs.map(doc=>'<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(doc.document_type.replaceAll('_',' '))+'</strong><small>Vehicle '+driveEscape(doc.vehicle_id)+' · '+driveDate(doc.created_at)+'</small></div><span class="pill '+statusClass(doc.verification_status)+'">'+driveEscape(doc.verification_status)+'</span></div>').join(''):'<div class="empty-state">No vehicle documents uploaded yet.</div>';
       }catch(error){$('vehicleDocumentsMessage').textContent=error.message;}
     }
+    for(const booking of bookings){
+      const previous=knownBookingStatuses.get(booking.id);
+      if(!firstBookingLoad){
+        if(!previous&&booking.status==='pending')window.driveNotifyRide?.(booking.id+'-pending','notice','driver',{title:'New rental request',message:'A customer has requested one of your vehicles.',icon:'🔑'});
+        else if(previous&&previous!==booking.status)window.driveNotifyRide?.(booking.id+'-'+booking.status,'notice','driver',{title:'Rental booking updated',message:'A rental booking changed to '+String(booking.status).replaceAll('_',' ')+'.',icon:'🚘'});
+      }
+      knownBookingStatuses.set(booking.id,booking.status);
+    }
+    firstBookingLoad=false;
     $('ownerBookings').innerHTML=bookings.length?bookings.map(b=>{
       const vehicle=b.vehicles||{};const canReview=b.status==='pending';
       const next=b.status==='approved'?'active':b.status==='active'?'completed':null;
@@ -131,4 +142,7 @@
   }
   $('logoutButton')?.addEventListener('click',()=>{driveClearSession();location.href='index.html';});
   load();
+  setInterval(()=>{
+    if(!document.hidden&&!$('ownerConsole').hidden)refresh().catch(error=>console.warn('DRIVE owner background refresh:',error.message));
+  },10000);
 })();

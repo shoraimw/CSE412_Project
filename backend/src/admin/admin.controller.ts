@@ -225,8 +225,8 @@ export class AdminController {
     const { data, error } = await db
       .from('driver_applications')
       .select('*,profiles:profiles!driver_applications_user_id_fkey(full_name,phone)')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: false })
+      .limit(200);
     if (error) throw new BadRequestException(error.message);
     return data || [];
   }
@@ -266,8 +266,8 @@ export class AdminController {
     const { data, error } = await db
       .from('vehicle_owner_applications')
       .select('*,profiles:profiles!vehicle_owner_applications_user_id_fkey(full_name,phone)')
-      .eq('status', 'pending')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: false })
+      .limit(200);
     if (error) throw new BadRequestException(error.message);
     return data || [];
   }
@@ -307,8 +307,8 @@ export class AdminController {
     const { data, error } = await db
       .from('vehicles')
       .select('*,owner:profiles!vehicles_owner_id_fkey(full_name,phone)')
-      .eq('verification_status', 'pending')
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: false })
+      .limit(200);
     if (error) throw new BadRequestException(error.message);
     return data || [];
   }
