@@ -339,7 +339,6 @@ export class AssistantService {
 
     const modelMessages: ModelMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
-      ...(voiceLanguageContext ? [{ role: 'system' as const, content: voiceLanguageContext }] : []),
       ...(locationContext ? [{ role: 'system' as const, content: locationContext }] : []),
       ...messages.map(message => ({ role: message.role, content: message.content.trim() })),
     ];
