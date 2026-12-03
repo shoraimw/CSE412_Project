@@ -9,12 +9,20 @@ const { getCorsOptions } = require('./dist/config/cors');
 
 let appPromise;
 
-function getGatewayToken() {
-  const token = String(process.env.VERCEL_OIDC_TOKEN || process.env.AI_GATEWAY_API_KEY || '').trim();
-  if (!token) {
-    throw new Error('Vercel AI Gateway authentication is not configured. Enable Vercel OIDC or set AI_GATEWAY_API_KEY.');
+async function getGatewayToken() {
+  const apiKey = String(process.env.AI_GATEWAY_API_KEY || '').trim();
+  if (apiKey) return apiKey;
+
+  try {
+    const { getVercelOidcToken } = await import('@vercel/oidc');
+    const token = String(await getVercelOidcToken()).trim();
+    if (token) return token;
+  } catch (error) {
+    const detail = String(error?.message || 'Vercel OIDC token is unavailable').slice(0, 250);
+    throw new Error('Vercel AI Gateway authentication is not configured. Enable Vercel OIDC or set AI_GATEWAY_API_KEY. ' + detail);
   }
-  return token;
+
+  throw new Error('Vercel AI Gateway authentication is not configured. Enable Vercel OIDC or set AI_GATEWAY_API_KEY.');
 }
 
 async function readProviderResponse(response, provider = 'Vercel AI Gateway') {
@@ -40,7 +48,7 @@ async function runGatewayChat(model, input) {
   const response = await fetch('https://ai-gateway.vercel.sh/v1/chat/completions', {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ' + getGatewayToken(),
+      Authorization: 'Bearer ' + await getGatewayToken(),
       'Content-Type': 'application/json',
     },
     signal: AbortSignal.timeout(10000),
@@ -90,7 +98,7 @@ async function runGatewayTranscription(model, input) {
   const response = await fetch('https://ai-gateway.vercel.sh/v4/ai/transcription-model', {
     method: 'POST',
     headers: {
-      Authorization: 'Bearer ' + getGatewayToken(),
+      Authorization: 'Bearer ' + await getGatewayToken(),
       'ai-gateway-protocol-version': '0.0.1',
       'ai-transcription-model-specification-version': '4',
       'ai-model-id': String(process.env.DRIVE_AI_TRANSCRIBE_MODEL || model || 'openai/gpt-transcribe').trim(),
