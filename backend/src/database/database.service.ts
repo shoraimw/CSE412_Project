@@ -17,13 +17,6 @@ export class DatabaseService {
     };
   }
 
-  // The publishable/anon key is intended for public-client access protected by RLS.
-  // A service-role key must never be exposed to browser code.
-  publicRealtimeConfig() {
-    this.assertConfigured();
-    return { url: this.url, anonKey: this.key };
-  }
-
   /**
    * Readiness verifies both Supabase Auth and the DRIVE application schema.
    * A reachable Auth endpoint alone does not mean the application database is ready.
