@@ -15,7 +15,7 @@ export class UpdatePasswordDto {
   @IsString() @MinLength(8) @MaxLength(72) password!: string;
 }
 
-export class OAuthSessionDto {
+export class EmailSessionDto {
   @IsString() @MinLength(20) @MaxLength(4096) accessToken!: string;
   @IsString() @MinLength(20) @MaxLength(4096) refreshToken!: string;
 }

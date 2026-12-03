@@ -9,7 +9,7 @@ DRIVE is an East West University CSE412 project for ride booking, shared journey
 - **Cloudflare Worker:** `cse412-project` — https://cse412-project.thumbsup0500.workers.dev
 - **Worker entrypoint:** `backend/src/worker.ts`
 - **Worker configuration:** `wrangler.jsonc`
-- **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security.
+- **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security. DRIVE accepts email/password sessions only; social-provider sessions are rejected.
 - **AI:** Cloudflare Workers AI binding (`AI`).
 - **Maps:** Leaflet/OpenStreetMap, Nominatim and OSRM.
 - **API prefix:** `/api`

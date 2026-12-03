@@ -12,11 +12,16 @@ export class AuthService {
     return this.db.publicRealtimeConfig();
   }
 
-  async oauthSession(accessToken:string,refreshToken:string) {
-    const {data,error}=await this.db.publicClient().auth.setSession({
+  async emailSession(accessToken:string,refreshToken:string) {
+    const client=this.db.publicClient();
+    const {data,error}=await client.auth.setSession({
       access_token:accessToken,refresh_token:refreshToken,
     });
-    if(error||!data.user||!data.session)throw new UnauthorizedException('Authentication session could not be verified.');
+    if(error||!data.user||!data.session)throw new UnauthorizedException('Email confirmation session could not be verified.');
+    if(data.user.app_metadata?.provider!=='email'){
+      await client.auth.signOut({scope:'local'}).catch(()=>{});
+      throw new UnauthorizedException('DRIVE only supports email and password authentication. Social sign-in is disabled.');
+    }
     return this.sessionPayload(data.session,data.user);
   }
 

@@ -530,20 +530,50 @@ const authClientScriptPath=path.join(frontend,'js','auth.js');
 const authControllerFilePath=path.join(root,'backend','src','auth','auth.controller.ts');
 const authServiceFilePath=path.join(root,'backend','src','auth','auth.service.ts');
 const authDtoFilePath=path.join(root,'backend','src','auth','dto','login.dto.ts');
-const oauthCallbackScriptPath=path.join(frontend,'js','oauth-callback.js');
+const emailCallbackScriptPath=path.join(frontend,'js','email-confirmation.js');
 if(existsSync(authLoginPagePath)&&readFileSync(authLoginPagePath,'utf8').includes('phoneOtp'))failures.push('Mobile OTP sign-in UI must remain removed.');
 if(existsSync(authClientScriptPath)&&readFileSync(authClientScriptPath,'utf8').includes('phoneOtp'))failures.push('Mobile OTP client handlers must remain removed.');
 if(existsSync(authControllerFilePath)&&readFileSync(authControllerFilePath,'utf8').includes('phone-otp'))failures.push('Mobile OTP API routes must remain removed.');
+const authRegisterPagePath=path.join(frontend,'register.html');
+if(existsSync(authLoginPagePath)){
+  const loginPage=readFileSync(authLoginPagePath,'utf8');
+  if(loginPage.includes('googleSignInButton')||/Continue with Google/i.test(loginPage))failures.push('Google sign-in must not appear on the login page.');
+  if(loginPage.includes('supabase-js'))failures.push('Login page must not load the Supabase browser SDK for social sign-in.');
+}
+if(existsSync(authRegisterPagePath)){
+  const registerPage=readFileSync(authRegisterPagePath,'utf8');
+  if(registerPage.includes('googleSignInButton')||/Sign up with Google/i.test(registerPage))failures.push('Google sign-in must not appear on the registration page.');
+  if(registerPage.includes('supabase-js'))failures.push('Registration page must not load the Supabase browser SDK for social sign-in.');
+}
+if(existsSync(authClientScriptPath)){
+  const authClient=readFileSync(authClientScriptPath,'utf8');
+  if(authClient.includes('signInWithOAuth')||authClient.includes('googleSignInButton')||authClient.includes("provider:'google'")||authClient.includes("provider: 'google'"))failures.push('Google/social sign-in client code must remain removed.');
+}
+if(existsSync(authControllerFilePath)){
+  const authController=readFileSync(authControllerFilePath,'utf8');
+  if(authController.includes('oauth-session')||authController.includes('OAuthSessionDto'))failures.push('Google/OAuth session endpoint and DTO must remain removed.');
+  if(!authController.includes("@Post('email-session')"))failures.push('Email confirmation session endpoint is missing.');
+}
 if(existsSync(authServiceFilePath)){
   const authService=readFileSync(authServiceFilePath,'utf8');
-  if(authService.includes('sendPhoneOtp')||authService.includes('verifyPhoneOtp'))failures.push('Mobile OTP service methods must remain removed.');
-  if(!authService.includes("emailRedirectTo: baseUrl + '/oauth-callback.html'"))failures.push('Email confirmation must explicitly redirect to the Cloudflare auth callback.');
+  if(authService.includes('oauthSession')||authService.includes('oauth-session'))failures.push('Google/OAuth session service must remain removed.');
+  if(!authService.includes("data.user.app_metadata?.provider!=='email'"))failures.push('Backend must reject non-email identity sessions.');
+  if(!authService.includes("emailRedirectTo: baseUrl + '/oauth-callback.html'"))failures.push('Email confirmation must explicitly redirect to the existing Cloudflare auth callback.');
 }
-if(existsSync(authDtoFilePath)&&readFileSync(authDtoFilePath,'utf8').includes('PhoneOtpDto'))failures.push('Mobile OTP DTOs must remain removed.');
-if(existsSync(oauthCallbackScriptPath)){
-  const callback=readFileSync(oauthCallbackScriptPath,'utf8');
-  if(!callback.includes('exchangeCodeForSession')||!callback.includes('setSession'))failures.push('Auth callback must support both PKCE OAuth codes and implicit email-confirmation sessions.');
+if(existsSync(authDtoFilePath)){
+  const authDto=readFileSync(authDtoFilePath,'utf8');
+  if(authDto.includes('PhoneOtpDto'))failures.push('Mobile OTP DTOs must remain removed.');
+  if(authDto.includes('OAuthSessionDto'))failures.push('OAuth session DTO must remain removed.');
+  if(!authDto.includes('EmailSessionDto'))failures.push('Email session DTO is missing.');
 }
+if(existsSync(path.join(frontend,'js','oauth-callback.js')))failures.push('Legacy OAuth callback script must be removed.');
+if(existsSync(emailCallbackScriptPath)){
+  const callback=readFileSync(emailCallbackScriptPath,'utf8');
+  if(!callback.includes('exchangeCodeForSession')||!callback.includes('setSession'))failures.push('Email confirmation callback must support Supabase PKCE and implicit email confirmation sessions.');
+  if(!callback.includes("session.user?.app_metadata?.provider!=='email'"))failures.push('Email confirmation callback must reject Google and other social identities.');
+  if(!callback.includes("driveRequest('/auth/email-session'"))failures.push('Email confirmation callback must use the email-only backend session endpoint.');
+}
+
 const adminActionRegressionPath=path.join(frontend,'js','admin.js');
 if(existsSync(adminActionRegressionPath)){
   const adminScript=readFileSync(adminActionRegressionPath,'utf8');
