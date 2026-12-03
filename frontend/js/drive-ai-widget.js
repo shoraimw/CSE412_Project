@@ -16,6 +16,7 @@
     '<section class="assistant-match-list" id="assistantMatchList" aria-live="polite" hidden></section>',
     '<section class="assistant-action-card" id="assistantActionCard" aria-live="polite" hidden></section>',
     '<div class="assistant-quick-prompts" aria-label="Suggested prompts"><button type="button" data-prompt="আমার জন্য একটা Car ride book করতে সাহায্য করো।">Book a ride</button><button type="button" data-prompt="আমার রুটে কাছাকাছি কোনো shared ride আছে কি না খুঁজে দেখো।">Share a ride</button><button type="button" data-prompt="ঢাকায় historical আর nature type ঘোরার জায়গা সাজেস্ট করো।">Explore</button><button type="button" data-prompt="ঢাকায় ৩-৪টা historical আর nature জায়গা নিয়ে একটা multi-stop trip plan করতে চাই। আগে জায়গাগুলো দেখাও, আমি বেছে নেব।">Multi-stop</button></div>',
+    '<div class="assistant-location-controls"><button class="button button-outline button-small" id="assistantUseLocation" type="button" title="Allow DRIVE AI to use your current GPS position as pickup">⌖ Use my location</button></div>',
     '<form class="assistant-composer" id="assistantForm"><label class="sr-only" for="assistantInput">Message DRIVE AI</label><textarea id="assistantInput" rows="1" maxlength="3000" placeholder="Ask me anything…" required></textarea>',
     '<div class="assistant-composer-actions"><button class="button button-dark" id="assistantSend" type="submit" aria-label="Send message">↑</button></div></form>',
     '<p class="assistant-input-note" id="assistantStatus">You stay in control. No ride is requested until you confirm.</p></div></section>',
