@@ -70,6 +70,7 @@ IMPORTANT SAFETY AND ACTION RULES:
 - Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
 - LOCATION-FIRST RULE: When a customer gives a home address, current location, pickup, drop-off, road, area, building, or landmark in any supported language, resolve it with search_locations before asking them for more details.
 - CURRENT GPS RULE: If the customer says detect/find/use my current location, from here, near me, or equivalent, use the browser GPS metadata supplied with this request as the pickup. If GPS metadata is missing, ask them to tap the visible “Use my location” button and grant browser permission; never ask them to type a full address or landmark just to detect their device location. Never invent GPS coordinates. Do not ignore an address and do not reply with a generic "Where would you like to go?" after the customer has already supplied a location.
+- COMPOUND RIDE REQUEST RULE: A single message may contain pickup, destination, vehicle choice, fare question and a request to find a ride. Process every detail in that same turn; never stop after acknowledging pickup or ask for a destination that is already stated. If the customer says “Riajbagh is my location” or “[place] is my location”, treat the named place as their explicit pickup address, not as a command to fetch GPS. When pickup and destination are both written, resolve them as two separate location searches; never search the entire sentence as one place. If the customer asks to find/book a ride and asks for the fare, use prepare_ride_confirmation because it returns the authoritative fare and confirmation card in one step.
 - If the customer says "my home", "my address", "I live here", or equivalent Bangla/Banglish wording, treat that location as their proposed pickup. Preserve house/flat/road numbers from the original words. Use the map candidates returned by search_locations; never invent coordinates or a more precise building.
 - If a map result is area-level, say it is an approximate area match and ask the customer to confirm the area or select a nearby landmark/map pin. Do not claim that an area centroid is their exact home. If a building-level result is returned, show its exact returned label and ask for confirmation when needed.
 - If the customer has provided only a pickup, acknowledge it and ask for the destination. Do not ask them to repeat the pickup address. Ask only for the next missing detail.
@@ -438,7 +439,7 @@ export class AssistantService {
       } else {
         locationContext = 'CURRENT LOCATION REQUEST: The customer asked DRIVE to detect their current location, but the browser has not supplied GPS coordinates. Do not guess or geocode the whole sentence. Do not ask for a full address or landmark. Ask the customer to tap the visible “Use my location” button and allow browser location permission; then continue with their existing destination request.';
       }
-    } else if (this.isLocationStatement(locationSourceMessage)) {
+    } else if (this.isLocationStatement(locationSourceMessage) && !this.hasCompoundRideRequest(latestUserMessage)) {
       try {
         const locations = await this.rides.searchLocations(locationSourceMessage);
         locationSearchHasMatches = locations.length > 0;
@@ -473,7 +474,7 @@ export class AssistantService {
       }
     }
 
-    if (this.isCurrentLocationIntent(latestUserMessage)) {
+    if (this.isCurrentLocationIntent(latestUserMessage) && !this.hasCompoundRideRequest(latestUserMessage)) {
       const useBangla = String(replyLanguage || '').toLowerCase() === 'bn' || /[\u0980-\u09FF]/.test(latestUserMessage);
       if (currentPickup) {
         const message = useBangla
@@ -1026,10 +1027,17 @@ export class AssistantService {
     };
   }
 
+  private hasCompoundRideRequest(value: string): boolean {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    return /\b(?:go|going|travel|head|take me|drop me|bring me|drive)\s+(?:to|towards|toward|at)\b|\b(?:destination|drop[-\s]?off)\b|\b(?:find|book|request|order)\s+(?:me\s+)?(?:a\s+)?ride\b|\b(?:fare|price|cost)\b/i.test(text)
+      || /(?:যেতে চাই|যাব|যেতে হবে|গন্তব্য|নিয়ে চলো|নিয়ে চলো|রাইড খুঁজে|রাইড চাই|ভাড়া|ভাড়া)/i.test(text);
+  }
+
   private isCurrentLocationIntent(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|\bmy\s+(?:current\s+)?location\b|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
+    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|^\s*(?:please\s+)?(?:my\s+)?(?:current\s+)?(?:gps\s+)?location(?:\s+please)?[.!?]?\s*$|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
       || /(?:আমার\s*(?:বর্তমান\s*)?(?:লোকেশন|অবস্থান)|লোকেশন\s*ডিটেক্ট|এখান\s*থেকে|আমি\s*এখন\s*কোথায়|আমার\s*জিপিএস)/i.test(text)
       || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text)
       || /(?:موقعي الحالي|حدد موقعي|مكاني الحالي|من هنا|أين أنا|اين انا)/i.test(text)
