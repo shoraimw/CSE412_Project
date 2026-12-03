@@ -239,7 +239,7 @@
           if(tab==='payments'&&row.status!=='pending')availableActions=[];
           if(tab==='rides'&&['completed','cancelled','rejected'].includes(row.ride?.status||row.status))availableActions=[];
           if(tab==='rentals')availableActions=({pending:['approved','rejected','cancelled'],approved:['cancelled'],active:['completed','cancelled']})[row.status]||[];
-          if(tab==='supportCases')availableActions=({pending:['in_review','resolved','rejected'],in_review:['resolved','rejected']})[row.status]||[];
+          if(tab==='supportCases')availableActions=({open:['in_review','resolved','rejected'],pending:['in_review','resolved','rejected'],in_review:['open','resolved','rejected'],resolved:['in_review'],rejected:['in_review']})[row.status]||[];
           if(tab==='safety')availableActions=['chat',...(row.status==='open'?['acknowledged']:[]),...(['open','acknowledged'].includes(row.status)?['resolved','false_alarm']:[])];
           if(tab==='users'&&row.role==='admin')availableActions=[];
           actions='<td><div class="row-actions">'+availableActions.map(a=>button(row.id,a,tab==='users'?(row.is_active?'Suspend':'Reactivate'):undefined)).join('')+'</div></td>';
