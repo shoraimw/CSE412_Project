@@ -8,21 +8,6 @@ import { LoginDto, EmailOtpDto, VerifyEmailOtpDto } from './dto/login.dto';
 export class AuthService {
   constructor(@Inject(DatabaseService) private readonly db: DatabaseService) {}
 
-  publicConfig() {
-    return this.db.publicRealtimeConfig();
-  }
-
-  async oauthSession(accessToken:string,refreshToken:string) {
-    // Verify the access token directly instead of mutating an in-memory server session.
-    const {data,error}=await this.db.publicClient().auth.getUser(accessToken);
-    if(error||!data.user)throw new UnauthorizedException('Google sign-in session could not be verified.');
-    return this.sessionPayload({
-      access_token:accessToken,
-      refresh_token:refreshToken,
-      expires_in:3600,
-    },data.user);
-  }
-
   async register(dto: RegisterDto) {
     const { data, error } = await this.db.publicClient().auth.signUp({
       email: dto.email.trim().toLowerCase(),
@@ -32,7 +17,7 @@ export class AuthService {
     if (error) {
       if (error.code === 'over_email_send_rate_limit' || /email rate limit exceeded/i.test(error.message || '')) {
         throw new HttpException(
-          'DRIVE has reached Supabase Auth’s built-in confirmation-email limit. The account may already be awaiting confirmation. Please do not submit repeatedly. The DRIVE administrator must configure custom SMTP in Supabase Authentication → SMTP Settings; after that, request a fresh confirmation email or use Google sign-in if enabled.',
+          'DRIVE has reached Supabase Auth’s built-in confirmation-email limit. The account may already be awaiting confirmation. Please do not submit repeatedly. The DRIVE administrator must configure custom SMTP in Supabase Authentication → SMTP Settings; after that, request a fresh confirmation email.',
           HttpStatus.TOO_MANY_REQUESTS,
         );
       }
