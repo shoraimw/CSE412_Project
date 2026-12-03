@@ -437,9 +437,7 @@
       sending = false;
       sendButton.disabled = Boolean(pendingAction);
       input.disabled = Boolean(pendingAction);
-      if (!pendingAction) {
-        else input.focus();
-      }
+      if (!pendingAction) input.focus();
     }
   }
 
