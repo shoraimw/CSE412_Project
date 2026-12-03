@@ -54,6 +54,24 @@
       maxX: Math.max(edge, width - launcher.offsetWidth - edge),
       maxY: Math.max(edge, bottom - launcher.offsetHeight - edge)};
   }
+  function avoidSoundToggle(x,y) {
+    const sound=document.getElementById('driveSoundToggle');
+    if(!sound||sound.hidden)return{x,y};
+    const soundBox=sound.getBoundingClientRect();
+    const b=bounds(),width=launcher.offsetWidth,height=launcher.offsetHeight,gap=8;
+    const overlaps=(left,top)=>left<soundBox.right+gap&&left+width>soundBox.left-gap&&top<soundBox.bottom+gap&&top+height>soundBox.top-gap;
+    if(!overlaps(x,y))return{x,y};
+    const candidates=[
+      {x:b.maxX,y},{x:b.minX,y},
+      {x:b.maxX,y:b.minY},{x:b.minX,y:b.minY},
+      {x:b.maxX,y:b.maxY},{x:b.minX,y:b.maxY},
+      {x,y:b.minY},{x,y:b.maxY}
+    ].map(point=>({x:clamp(point.x,b.minX,b.maxX),y:clamp(point.y,b.minY,b.maxY)}));
+    const safe=candidates.filter(point=>!overlaps(point.x,point.y));
+    if(!safe.length)return{x:b.maxX,y:b.minY};
+    safe.sort((left,right)=>Math.hypot(left.x-x,left.y-y)-Math.hypot(right.x-x,right.y-y));
+    return safe[0];
+  }
   function placePanel() {
     if (panel.hidden) return;
     const b = bounds();
@@ -73,6 +91,7 @@
   function moveTo(x,y,remember=false) {
     const b = bounds();
     x=clamp(x,b.minX,b.maxX); y=clamp(y,b.minY,b.maxY);
+    const safe=avoidSoundToggle(x,y);x=safe.x;y=safe.y;
     Object.assign(root.style,{left:x+'px',top:y+'px',right:'auto',bottom:'auto'});
     if(remember){
       preferred={x:b.maxX===b.minX?0:(x-b.minX)/(b.maxX-b.minX),
@@ -126,6 +145,7 @@
   });
   window.addEventListener('resize',restorePosition);
   window.addEventListener('pageshow',restorePosition);
+  window.addEventListener('drive:sound-toggle-ready',restorePosition);
   restorePosition();
 
   function setOpen(open) {

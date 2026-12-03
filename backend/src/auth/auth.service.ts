@@ -1,8 +1,8 @@
-import { BadRequestException, Inject, Injectable, UnauthorizedException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, Inject, Injectable, UnauthorizedException } from '@nestjs/common';
 import { DatabaseService } from '../database/database.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
 import { RegisterDto } from './dto/register.dto';
-import { LoginDto, EmailOtpDto, VerifyEmailOtpDto, PhoneOtpDto, VerifyPhoneOtpDto } from './dto/login.dto';
+import { LoginDto, EmailOtpDto, VerifyEmailOtpDto } from './dto/login.dto';
 
 @Injectable()
 export class AuthService {
@@ -16,15 +16,19 @@ export class AuthService {
     const {data,error}=await this.db.publicClient().auth.setSession({
       access_token:accessToken,refresh_token:refreshToken,
     });
-    if(error||!data.user||!data.session)throw new UnauthorizedException('Google sign-in session could not be verified.');
+    if(error||!data.user||!data.session)throw new UnauthorizedException('Authentication session could not be verified.');
     return this.sessionPayload(data.session,data.user);
   }
 
   async register(dto: RegisterDto) {
+    const baseUrl = getDriveRuntimeConfig().appBaseUrl.replace(/\/+$/, '');
     const { data, error } = await this.db.publicClient().auth.signUp({
       email: dto.email.trim().toLowerCase(),
       password: dto.password,
-      options: { data: { full_name: dto.name.trim(), phone: dto.phone?.trim() || null } },
+      options: {
+        data: { full_name: dto.name.trim(), phone: dto.phone?.trim() || null },
+        emailRedirectTo: baseUrl + '/oauth-callback.html',
+      },
     });
     if (error) throw new BadRequestException(error.message);
     let profile: any = null;
@@ -66,25 +70,6 @@ export class AuthService {
       email: dto.email.trim().toLowerCase(), token: dto.token.trim(), type: 'email',
     });
     if (error || !data.session || !data.user) throw new UnauthorizedException('The code is invalid or expired. Request a new code.');
-    return this.sessionPayload(data.session, data.user);
-  }
-
-  async sendPhoneOtp(dto: PhoneOtpDto) {
-    const { error } = await this.db.publicClient().auth.signInWithOtp({
-      phone: dto.phone.trim(),
-      options: { shouldCreateUser: false, channel: 'sms' },
-    });
-    if (error) {
-      throw new ServiceUnavailableException('Phone OTP is not available. Configure an SMS provider in Supabase Auth and verify the phone number format.');
-    }
-    return { message: 'If this phone number belongs to a DRIVE account, an SMS code has been requested.' };
-  }
-
-  async verifyPhoneOtp(dto: VerifyPhoneOtpDto) {
-    const { data, error } = await this.db.publicClient().auth.verifyOtp({
-      phone: dto.phone.trim(), token: dto.token.trim(), type: 'sms',
-    });
-    if (error || !data.session || !data.user) throw new UnauthorizedException('The SMS code is invalid or expired. Request a new code.');
     return this.sessionPayload(data.session, data.user);
   }
 

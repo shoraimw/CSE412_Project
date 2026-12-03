@@ -410,6 +410,23 @@
 
   document.querySelectorAll('input[name="vehicleType"]').forEach(input=>input.addEventListener('change',refreshFares));
 
+  $('womenSafety')?.addEventListener('change',async()=>{
+    const toggle=$('womenSafety');
+    if(!toggle.checked)return;
+    if(!driveRequireAuth('index.html')){toggle.checked=false;return;}
+    toggle.disabled=true;
+    try{
+      const settings=await driveRequest('/safety/settings');
+      const saved=await window.driveOpenWomenSafetySetup({settings});
+      if(!saved){toggle.checked=false;return;}
+      toggle.checked=true;
+      driveToast('Women Safety enabled. Live trip monitoring and a private share link will be prepared when you book.');
+    }catch(error){
+      toggle.checked=false;
+      driveToast(error.message||'Women Safety could not be enabled.');
+    }finally{toggle.disabled=false;}
+  });
+
   $('rideForm')?.addEventListener('submit',async event=>{
     event.preventDefault();
     if(!driveRequireAuth('index.html'))return;

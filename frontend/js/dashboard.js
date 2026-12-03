@@ -633,27 +633,58 @@
         '</div>'+
         '<div class="row-actions"><button class="button button-outline button-small" id="addSafetyContact" type="button">Add contact</button><button class="button button-dark button-small" id="saveSafety" type="button">Save preferences & contacts</button></div>';
       renderContactList();
+      $('womenSafetyToggle').addEventListener('change',async()=>{
+        const toggle=$('womenSafetyToggle');
+        if(!toggle.checked)return;
+        toggle.disabled=true;
+        try{
+          if(typeof window.driveOpenWomenSafetySetup!=='function')throw new Error('Women Safety setup popup is unavailable. Refresh the page and try again.');
+          const saved=await window.driveOpenWomenSafetySetup({settings:{
+            ...settings,
+            preferVerifiedDrivers:$('verifiedDriverToggle').checked,
+            trustedContacts,
+            emergencyContacts
+          }});
+          if(!saved){toggle.checked=false;return;}
+          trustedContacts=saved.trustedContacts||trustedContacts;
+          emergencyContacts=saved.emergencyContacts||[];
+          renderContactList();
+          toggle.checked=true;
+          $('safetyMessage').textContent='Women Safety enabled. Live trip monitoring starts when your next ride begins.';
+          $('safetyMessage').className='message success';
+        }catch(error){
+          toggle.checked=false;
+          $('safetyMessage').textContent=error.message;
+          $('safetyMessage').className='message error';
+        }finally{toggle.disabled=false;}
+      });
       $('addSafetyContact').addEventListener('click',()=>{
         const name=$('contactName').value.trim(),phone=$('contactPhone').value.trim(),relation=$('contactRelation').value.trim();
         if(!name||!phone||!/^\+?[0-9][0-9\s-]{6,18}$/.test(phone)){
           $('safetyMessage').textContent='Enter a contact name and a valid phone number.';$('safetyMessage').className='message error';return;
         }
         const contact={name,phone,relation};
-        const targetContacts=$('contactKind').value==='trusted'?trustedContacts:emergencyContacts;
-        if(targetContacts.length>=10){$('safetyMessage').textContent='You can save up to 10 contacts of each type.';$('safetyMessage').className='message error';return;}
+        const contactKind=$('contactKind').value;
+        const targetContacts=contactKind==='trusted'?trustedContacts:emergencyContacts;
+        const maxContacts=contactKind==='trusted'?10:5;
+        if(targetContacts.length>=maxContacts){$('safetyMessage').textContent=contactKind==='trusted'?'You can save up to 10 trusted trip contacts.':'You can save up to 5 emergency contacts.';$('safetyMessage').className='message error';return;}
         targetContacts.push(contact);
         $('contactName').value='';$('contactPhone').value='';$('contactRelation').value='';
         $('safetyMessage').textContent='Contact added to the form. Save preferences & contacts to keep it.';$('safetyMessage').className='message';
         renderContactList();
       });
       $('saveSafety').addEventListener('click',async()=>{
+        const canSaveEmergencyContacts=emergencyContacts.length<=5;
+        if(!canSaveEmergencyContacts&&$('womenSafetyToggle').checked){$('safetyMessage').textContent='Please keep no more than 5 emergency contacts before enabling Women Safety or saving this contact list.';$('safetyMessage').className='message error';return;}
         $('saveSafety').disabled=true;
         try{
-          const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify({
+          const payload={
             womenSafetyEnabled:$('womenSafetyToggle').checked,
             preferVerifiedDrivers:$('verifiedDriverToggle').checked,
-            trustedContacts,emergencyContacts
-          })});
+            trustedContacts
+          };
+          if(canSaveEmergencyContacts)payload.emergencyContacts=emergencyContacts;
+          const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify(payload)});
           trustedContacts=saved.trustedContacts||[];emergencyContacts=saved.emergencyContacts||[];
           renderContactList();
           $('safetyMessage').textContent='Safety preferences and contacts saved.';$('safetyMessage').className='message success';

@@ -462,7 +462,9 @@ export class RidesService{
   const {data:preference,error:preferenceError}=await db.from('user_safety_preferences')
     .select('women_safety_enabled').eq('user_id',userId).maybeSingle();
   if(preferenceError)throw new ServiceUnavailableException(preferenceError.message);
-  const womenSafetyEnabled=!!dto.womenSafetyPreference||!!preference?.women_safety_enabled;
+  const womenSafetyEnabled=dto.womenSafetyPreference!==undefined
+    ?!!dto.womenSafetyPreference
+    :!!preference?.women_safety_enabled;
 
   let womenSafety:any=null;
   if(womenSafetyEnabled){
@@ -501,11 +503,12 @@ export class RidesService{
 
     const {data:contacts,error:contactsError}=await db.from('trusted_contacts')
       .select('id,contact_name,phone,contact_type')
-      .eq('user_id',userId).eq('contact_type','trusted').order('created_at');
+      .eq('user_id',userId).in('contact_type',['trusted','emergency']).order('created_at');
     if(contactsError)throw new Error(contactsError.message);
+    const contactRows=(contacts||[]).filter((contact:any,index:number,all:any[])=>all.findIndex((item:any)=>item.phone===contact.phone)===index);
 
     let shareToken:string|null=null,expiresAt:string|null=null;
-    if(contacts?.length){
+    if(contactRows.length){
       shareToken=randomBytes(32).toString('hex');
       const tokenHash=createHash('sha256').update(shareToken).digest('hex');
       expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
@@ -513,7 +516,7 @@ export class RidesService{
         safety_trip_id:session.id,
         user_id:userId,
         token_hash:tokenHash,
-        contact_ids:contacts.map(contact=>contact.id),
+        contact_ids:contactRows.map(contact=>contact.id),
         expires_at:expiresAt,
       });
       if(shareError)throw new Error(shareError.message);
@@ -525,7 +528,7 @@ export class RidesService{
       shareToken,
       expiresAt,
       initialLocationReceived:!!point,
-      contacts:(contacts||[]).map(contact=>({
+      contacts:contactRows.map(contact=>({
         id:contact.id,name:contact.contact_name,phone:contact.phone,type:contact.contact_type,
       })),
     };

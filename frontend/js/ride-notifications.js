@@ -103,5 +103,7 @@
     unlockAudio();renderToggle();
     if(soundEnabled())playSound('notice');
   });
+  toggle.title='Turn notification sounds on or off';
   renderToggle();document.body.appendChild(toggle);
+  window.dispatchEvent(new Event('drive:sound-toggle-ready'));
 })();

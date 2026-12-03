@@ -523,6 +523,66 @@ if(!existsSync(touristServicePath)||!readFileSync(touristServicePath,'utf8').inc
 if(!existsSync(driverDashboardScriptPath)||!readFileSync(driverDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Driver workspace must show every ordered Explore stop.');
 if(!existsSync(customerDashboardScriptPath)||!readFileSync(customerDashboardScriptPath,'utf8').includes('ride.routeStops'))failures.push('Passenger My Trips must show every ordered Explore stop.');
 
+
+/* Authentication, notification, and Women Safety regression checks. */
+const authLoginPagePath=path.join(frontend,'login.html');
+const authClientScriptPath=path.join(frontend,'js','auth.js');
+const authControllerFilePath=path.join(root,'backend','src','auth','auth.controller.ts');
+const authServiceFilePath=path.join(root,'backend','src','auth','auth.service.ts');
+const authDtoFilePath=path.join(root,'backend','src','auth','dto','login.dto.ts');
+const oauthCallbackScriptPath=path.join(frontend,'js','oauth-callback.js');
+if(existsSync(authLoginPagePath)&&readFileSync(authLoginPagePath,'utf8').includes('phoneOtp'))failures.push('Mobile OTP sign-in UI must remain removed.');
+if(existsSync(authClientScriptPath)&&readFileSync(authClientScriptPath,'utf8').includes('phoneOtp'))failures.push('Mobile OTP client handlers must remain removed.');
+if(existsSync(authControllerFilePath)&&readFileSync(authControllerFilePath,'utf8').includes('phone-otp'))failures.push('Mobile OTP API routes must remain removed.');
+if(existsSync(authServiceFilePath)){
+  const authService=readFileSync(authServiceFilePath,'utf8');
+  if(authService.includes('sendPhoneOtp')||authService.includes('verifyPhoneOtp'))failures.push('Mobile OTP service methods must remain removed.');
+  if(!authService.includes("emailRedirectTo: baseUrl + '/oauth-callback.html'"))failures.push('Email confirmation must explicitly redirect to the Cloudflare auth callback.');
+}
+if(existsSync(authDtoFilePath)&&readFileSync(authDtoFilePath,'utf8').includes('PhoneOtpDto'))failures.push('Mobile OTP DTOs must remain removed.');
+if(existsSync(oauthCallbackScriptPath)){
+  const callback=readFileSync(oauthCallbackScriptPath,'utf8');
+  if(!callback.includes('exchangeCodeForSession')||!callback.includes('setSession'))failures.push('Auth callback must support both PKCE OAuth codes and implicit email-confirmation sessions.');
+}
+const adminActionRegressionPath=path.join(frontend,'js','admin.js');
+if(existsSync(adminActionRegressionPath)){
+  const adminScript=readFileSync(adminActionRegressionPath,'utf8');
+  if(!adminScript.includes('reason.trim().length<8')||!adminScript.includes('body={status:action,reason:reason.trim()}'))failures.push('Admin ride cancellation must send a valid audit reason.');
+  if(!adminScript.includes("if(!['pricing','places'].includes(activeTab))await showTab(activeTab)"))failures.push('Admin lists must refresh in the background without overwriting pricing/place edits.');
+}
+const notificationPageRegressionPath=path.join(frontend,'notifications.html');
+const notificationsScriptRegressionPath=path.join(frontend,'js','notifications.js');
+const aiLauncherRegressionPath=path.join(frontend,'js','drive-ai-widget.js');
+if(existsSync(notificationPageRegressionPath)){
+  const notificationPage=readFileSync(notificationPageRegressionPath,'utf8');
+  if(!notificationPage.includes('js/ride-notifications.js')||!notificationPage.includes('css/trip-experience.css'))failures.push('Activity page must load the notification popup and sound toggle styles.');
+}
+if(existsSync(notificationsScriptRegressionPath)){
+  const notificationScript=readFileSync(notificationsScriptRegressionPath,'utf8');
+  if(!notificationScript.includes('driveNotifyRide')||!notificationScript.includes('setInterval'))failures.push('Activity page must poll for new notifications and play notification sounds.');
+}
+if(existsSync(rideNotificationsPath)&&!readFileSync(rideNotificationsPath,'utf8').includes('drive:sound-toggle-ready'))failures.push('Notification sound toggle must notify the AI launcher for collision-safe placement.');
+if(existsSync(aiLauncherRegressionPath)&&!readFileSync(aiLauncherRegressionPath,'utf8').includes('avoidSoundToggle'))failures.push('DRIVE AI launcher must not overlap the notification sound toggle.');
+const womenSafetySetupPath=path.join(frontend,'js','women-safety-setup.js');
+const womenSafetyHomePath=path.join(frontend,'js','home.js');
+const womenSafetyDashboardPath=path.join(frontend,'js','dashboard.js');
+const womenSafetyDtoPath=path.join(root,'backend','src','safety','safety.dto.ts');
+const womenSafetyRidesPath=path.join(root,'backend','src','rides','rides.service.ts');
+if(!existsSync(womenSafetySetupPath)||!readFileSync(womenSafetySetupPath,'utf8').includes('womenSafetySave'))failures.push('Reusable Women Safety contact setup popup is missing.');
+if(!existsSync(womenSafetyHomePath)||!readFileSync(womenSafetyHomePath,'utf8').includes('driveOpenWomenSafetySetup'))failures.push('Ride booking must open the Women Safety setup popup when enabled.');
+if(!existsSync(womenSafetyDashboardPath)||!readFileSync(womenSafetyDashboardPath,'utf8').includes('driveOpenWomenSafetySetup'))failures.push('Dashboard settings must open the Women Safety setup popup when enabled.');
+if(existsSync(womenSafetyDtoPath)&&!readFileSync(womenSafetyDtoPath,'utf8').includes('@ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)\n  emergencyContacts'))failures.push('Backend must limit saved emergency contacts to five.');
+if(existsSync(womenSafetyRidesPath)){
+  const safetyRides=readFileSync(womenSafetyRidesPath,'utf8');
+  if(!safetyRides.includes("dto.womenSafetyPreference!==undefined"))failures.push('A passenger must be able to opt out of Women Safety for an individual ride.');
+  if(!safetyRides.includes(".in('contact_type',['trusted','emergency'])"))failures.push('Women Safety live-trip links must include saved emergency contacts.');
+}
+if(existsSync(safetyServicePath)){
+  const safetyService=readFileSync(safetyServicePath,'utf8');
+  if(!safetyService.includes('Demo mode: no SMS was sent automatically.'))failures.push('SOS must clearly disclose that demo mode does not send SMS automatically.');
+  if(!safetyService.includes("in('contact_type',['trusted','emergency'])"))failures.push('Private live-trip sharing must accept emergency contacts as recipients.');
+}
+
 if(failures.length){
   for(const failure of failures)console.error('FAIL:',failure);
   process.exit(1);

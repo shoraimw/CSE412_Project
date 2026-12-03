@@ -286,6 +286,11 @@
       body={status:action};
       if(action==='rejected')body.rejection_reason=prompt('Reason for rejection (optional):')||undefined;
       if(!confirm((action==='approved'?'Approve':'Reject')+' this record?'))return;
+    }else if(activeTab==='rides'){
+      const reason=prompt('Reason for cancelling this ride (at least 8 characters):');
+      if(!reason||reason.trim().length<8){driveToast('Please enter a cancellation reason of at least 8 characters.');return;}
+      body={status:action,reason:reason.trim()};
+      if(!confirm('Cancel this ride and record the reason in the audit log?'))return;
     }else if(activeTab==='rentals'){
       body={status:action};
       if(action==='rejected'&&!confirm('Reject this rental booking?'))return;
@@ -309,7 +314,7 @@
       if(document.hidden)return;
       try{
         await overview();
-        if(['safety','payments'].includes(activeTab))await showTab(activeTab);
+        if(!['pricing','places'].includes(activeTab))await showTab(activeTab);
       }catch(error){console.warn('DRIVE admin background refresh:',error.message);}
     },10000);
   }).catch(error=>{$('adminContent').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';});

@@ -4,7 +4,7 @@ import { Request } from 'express';
 import { AuthService } from './auth.service';
 import { AuthGuard } from './auth.guard';
 import { RegisterDto } from './dto/register.dto';
-import { LoginDto, EmailOtpDto, VerifyEmailOtpDto, PhoneOtpDto, VerifyPhoneOtpDto, UpdatePasswordDto, OAuthSessionDto } from './dto/login.dto';
+import { LoginDto, EmailOtpDto, VerifyEmailOtpDto, UpdatePasswordDto, OAuthSessionDto } from './dto/login.dto';
 
 class RefreshDto { @IsString() @MinLength(20) refreshToken!: string; }
 type AuthRequest = Request & { user: { id: string; accessToken: string } };
@@ -18,8 +18,6 @@ export class AuthController {
   @Post('login') login(@Body() dto: LoginDto) { return this.auth.login(dto); }
   @Post('email-otp') sendEmailOtp(@Body() dto: EmailOtpDto) { return this.auth.sendEmailOtp(dto); }
   @Post('verify-email-otp') verifyEmailOtp(@Body() dto: VerifyEmailOtpDto) { return this.auth.verifyEmailOtp(dto); }
-  @Post('phone-otp') sendPhoneOtp(@Body() dto: PhoneOtpDto) { return this.auth.sendPhoneOtp(dto); }
-  @Post('verify-phone-otp') verifyPhoneOtp(@Body() dto: VerifyPhoneOtpDto) { return this.auth.verifyPhoneOtp(dto); }
   @Post('password-recovery') recoverPassword(@Body() dto: EmailOtpDto) { return this.auth.recoverPassword(dto); }
   @Post('password-update')
   @UseGuards(AuthGuard)

@@ -1,4 +1,4 @@
-import { IsEmail, IsString, Length, Matches, MaxLength, MinLength } from 'class-validator';
+import { IsEmail, IsString, Length, MaxLength, MinLength } from 'class-validator';
 
 export class LoginDto {
   @IsEmail() @MaxLength(254) email!: string;
@@ -9,12 +9,6 @@ export class EmailOtpDto {
 }
 export class VerifyEmailOtpDto {
   @IsEmail() @MaxLength(254) email!: string;
-  @IsString() @Length(6, 6) token!: string;
-}
-export class PhoneOtpDto {
-  @IsString() @Matches(/^\+[1-9]\d{7,14}$/) phone!: string;
-}
-export class VerifyPhoneOtpDto extends PhoneOtpDto {
   @IsString() @Length(6, 6) token!: string;
 }
 export class UpdatePasswordDto {

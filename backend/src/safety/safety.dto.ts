@@ -16,7 +16,7 @@ export class SafetySettingsDto {
   @IsOptional() @IsBoolean() preferVerifiedDrivers?: boolean;
   @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)
   trustedContacts?: SafetyContactDto[];
-  @IsOptional() @IsArray() @ArrayMaxSize(10) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)
+  @IsOptional() @IsArray() @ArrayMaxSize(5) @ValidateNested({ each: true }) @Type(() => SafetyContactDto)
   emergencyContacts?: SafetyContactDto[];
 }
 
