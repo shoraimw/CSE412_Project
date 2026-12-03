@@ -1,0 +1,6 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": null,
+  "installCommand": "npm --prefix backend install --no-audit --no-fund --prefer-offline",
+  "buildCommand": "node scripts/vercel-production-build.mjs"
+}

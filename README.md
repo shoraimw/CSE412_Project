@@ -2,18 +2,16 @@
 
 DRIVE is an East West University CSE412 project for ride booking, shared journeys, vehicle rental, passenger safety and tourist planning.
 
-## Active production architecture (verified 2026-11-28)
+## Active production architecture (Vercel)
 
 - **Frontend:** HTML, CSS and Vanilla JavaScript in `frontend/`
-- **API:** NestJS 11 + TypeScript in `backend/`
-- **Static hosting:** Cloudflare Pages project `drive-ewu`
-- **API runtime:** Cloudflare Worker `cse412-project`
-- **Pages-to-API routing:** Cloudflare Pages Function `functions/api/[[path]].js` using the `DRIVE_API` service binding
+- **API:** NestJS 11 + TypeScript in `backend/`, served through a Vercel Node.js Function
+- **Hosting and deployment:** Vercel project `drive-platform`, linked to `shoraimw/CSE412_Project`
 - **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security
 - **Maps:** Leaflet/OpenStreetMap, Nominatim and OSRM
 - **API prefix:** `/api`
 
-The production site is `https://drive-ewu.pages.dev`. The active Pages production branch is `main`.
+The Vercel production domain is `https://drive-platform-rouge.vercel.app`. Production builds use the `vercel-production` branch and the Singapore function region.
 
 ## Fresh UI rebuild — 2026-11-28
 
@@ -27,22 +25,15 @@ The active frontend uses a map-first ride-booking screen and consistent, origina
 
 See [docs/UI_REBUILD.md](docs/UI_REBUILD.md) for the route map and verification scope, and [docs/PRODUCT_SCOPE_GUARDRAILS.md](docs/PRODUCT_SCOPE_GUARDRAILS.md) for the binding product-scope and FR/NFR guardrails.
 
-## Deployment and stale-build protection
+## Deployment
 
-The stale website issue was traced to Cloudflare Pages `path_includes`: it previously watched only selected frontend and Pages Function folders. Backend, database and deployment-only commits were skipped, leaving an older successful deployment as the canonical site.
+- Vercel builds the static frontend and NestJS API from the same repository.
+- API requests are routed through the Vercel Function under `/api/*`.
+- Production-only secrets are configured in Vercel Project Settings → Environment Variables; never commit them to Git.
+- Vercel OIDC authenticates the DRIVE AI integration with Vercel AI Gateway.
+- Build and type checks run before a deployment is promoted to production.
 
-The Pages project watches all repository paths (`path_includes: ["*"]`) and deploys automatically from `main`. The canonical production site is `https://drive-ewu.pages.dev`; individual deployment URLs and status are available in Cloudflare Pages.
-
-The API Worker is deployed separately from the static Pages frontend. The GitHub Actions workflow `.github/workflows/cloudflare-deploy.yml` rebuilds and deploys the Worker for backend/config changes on `main`. The production Worker deployment workflow is enabled and has completed successfully for the merged application release. The active Worker version can be checked in Cloudflare Workers → `cse412-project` → Deployments. The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN` with Workers Scripts:Edit permission.
-
-- Pages build output: `frontend/`
-- Worker entrypoint: `backend/src/worker.ts`
-- Worker config: `wrangler.jsonc`
-- Local development: `npm install && npm run dev`
-- Full build check: `npm run build`
-- Production Worker deploy: `npm run deploy` (after validation and approval)
-
-See [docs/CLOUDFLARE_DEPLOYMENT.md](docs/CLOUDFLARE_DEPLOYMENT.md).
+See [docs/VERCEL_DEPLOYMENT.md](docs/VERCEL_DEPLOYMENT.md).
 
 ## Supabase
 
@@ -75,7 +66,7 @@ See [docs/REQUIREMENTS_TRACEABILITY.md](docs/REQUIREMENTS_TRACEABILITY.md) and [
 
 ## Important service boundaries
 
-- **Payments:** SSLCommerz hosted checkout and webhook validation are implemented, but live activation requires `SSLCOMMERZ_STORE_ID` and `SSLCOMMERZ_STORE_PASSWORD` Worker secrets. Confirmed payments have a printable receipt; bKash/Nagad transaction references are manually reviewed; cash remains pending until receipt is confirmed. The academic-build cancellation fee is BDT 0 and is disclosed before a passenger cancellation request.
+- **Payments:** Manual bKash transaction-reference submission and administrator verification are supported; cash is confirmed by the assigned driver. No automatic payment gateway is enabled. Confirmed payments have a printable receipt. The academic-build cancellation fee is BDT 0 and is disclosed before a passenger cancellation request.
 - **Emergency assistance:** SOS is stored and administrators receive in-app alerts. No police dispatch or guaranteed SMS/WhatsApp delivery is configured.
 - **Location:** browser foreground GPS is not native background tracking. Test on real phones.
 - **Maps:** public OpenStreetMap/OSRM services provide standard road estimates, not guaranteed live traffic or commercial SLAs.

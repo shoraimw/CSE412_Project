@@ -24,7 +24,7 @@
 </section>
 <section class="card"><h2 class="card-title">Safety preferences</h2><p class="muted small">Choose your preferred safety settings for future bookings.</p><div class="stack" id="safetyPreferences"><div class="empty-state">Loading safety settings…</div></div><div class="message" id="safetyMessage"></div></section>
 <section class="card safety-banner"><strong>Need urgent assistance?</strong><p>Send an SOS alert to the DRIVE admin console with your current location, if available. This academic demo does not automatically contact police or emergency services.</p><button class="button button-danger" id="sosButton">Send SOS alert</button><button class="button button-outline" id="sosChatButton" type="button" hidden>Chat with DRIVE admin</button><div class="message" id="sosMessage"></div></section>
-<section class="card"><h2 class="card-title">Payment activity</h2><p class="muted small">Cash and wallet transfers require confirmation. Online card payments use SSLCOMMERZ when merchant credentials are configured.</p><div id="paymentHistory" class="list"><div class="empty-state">Loading payments…</div></div></section>
+<section class="card"><h2 class="card-title">Payment activity</h2><p class="muted small">Only manual bKash and Cash Upon Arrival are supported. bKash transfers require administrator verification.</p><div id="paymentHistory" class="list"><div class="empty-state">Loading payments…</div></div></section>
 </div></main>
 <dialog id="rideChatDialog" class="ride-chat-dialog">
   <div class="toolbar"><div><h2 class="card-title">Ride chat</h2><p class="muted small" id="rideChatStatus">Live ride chat</p></div><button type="button" class="button-mini" id="closeRideChat">Close</button></div>
@@ -61,16 +61,28 @@
     </div>
     <div class="message warning payment-wallet-details" id="paymentWalletDetails" hidden>
       <span id="paymentWalletText"></span>
-      <div class="row-actions"><button type="button" class="button button-outline button-small" id="copyWalletNumber">Copy bKash number</button></div>
+      <div class="row-actions"><button type="button" class="button button-outline button-small" id="copyWalletNumber">Copy payment number</button></div>
     </div>
     <div class="form-field" id="paymentReferenceWrap" hidden>
       <label for="paymentReference">Transaction ID</label>
-      <input id="paymentReference" minlength="6" maxlength="64" pattern="[A-Za-z0-9_-]{6,64}" placeholder="Paste your bKash Transaction ID">
-      <small class="muted">Paste the Transaction ID shown in your bKash receipt. DRIVE administrators will call you and manually verify the transfer.</small>
+      <input id="paymentReference" minlength="6" maxlength="64" pattern="[A-Za-z0-9_-]{6,64}" placeholder="Paste your wallet Transaction ID">
+      <small class="muted">Paste the Transaction ID shown in your bKash receipt. DRIVE administrators will manually verify the transfer.</small>
     </div>
     <div class="message" id="paymentMessage" aria-live="polite"></div>
     <button class="button button-dark" type="submit" id="paymentSubmit">Submit transaction ID</button>
   </form>
 </dialog>
+<dialog id="womenSafetyDialog" class="card" aria-labelledby="womenSafetyDialogTitle" aria-modal="true" style="width:min(620px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #ddd;border-radius:16px">
+  <form id="womenSafetyForm" class="stack">
+    <div class="toolbar"><div><p class="eyebrow">PERSONAL SAFETY</p><h2 class="card-title" id="womenSafetyDialogTitle">Set up Women Safety Mode</h2></div><button type="button" class="button-mini" id="closeWomenSafetyDialog">Close</button></div>
+    <p class="muted small">Choose up to 10 people who can receive your private live-trip link. You can add just one person or as many as you need. Automatic sharing starts when your ride is marked In Progress.</p>
+    <label class="check-row"><input type="checkbox" id="womenSafetyAutoShare" checked> Automatically share my live location with these contacts during trips</label>
+    <div id="womenSafetyContactRows" class="stack"></div>
+    <button type="button" class="button button-outline button-small" id="addWomenSafetyContact">+ Add another contact</button>
+    <div class="message" id="womenSafetyDialogMessage" aria-live="polite"></div>
+    <div class="row-actions"><button type="button" class="button button-outline" id="cancelWomenSafety">Not now</button><button type="submit" class="button button-dark" id="saveWomenSafety">Save and enable</button></div>
+    <p class="muted small">Real SMS requires a configured DRIVE SMS gateway. Without one, DRIVE will clearly show Demo mode and will not claim that a text message was sent.</p>
+  </form>
+</dialog>
 <nav class="mobile-nav"><a href="index.html"><strong>⌂</strong>Ride</a><a href="dashboard.html"><strong>◷</strong>Trips</a><a href="vehicles.html"><strong>▰</strong>Rent</a><a href="profile.html"><strong>◉</strong>Account</a></nav>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/ride-notifications.js"></script><script src="js/ride-chat.js"></script><script src="js/safety-chat.js"></script><script src="js/trip-map.js"></script><script src="js/dashboard.js"></script></body></html>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/ride-notifications.js"></script><script src="js/ride-chat.js"></script><script src="js/safety-chat.js"></script><script src="js/trip-map.js"></script><script src="js/dashboard.js?v=20261203-women-safety-auto-share-v4"></script></body></html>

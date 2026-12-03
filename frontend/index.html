@@ -41,7 +41,7 @@
       <label class="ride-option"><input type="radio" name="vehicleType" value="cng"><span class="ride-glyph">▱</span><span class="ride-option-copy"><strong>CNG</strong><small>Easy city travel</small></span><span class="ride-price" id="cngFare">—</span></label>
     </div>
     <p class="muted small payment-timing-note">Choose bKash or Cash Upon Arrival only after your trip reaches its destination.</p>
-    <div class="preferences"><label class="check-row"><input type="checkbox" id="sharedRide" name="sharedRide"><span>Share this ride</span></label><label class="check-row"><input type="checkbox" id="womenSafety" name="womenSafety"><span>Women Safety preference</span></label></div>
+    <div class="preferences"><label class="check-row"><input type="checkbox" id="sharedRide" name="sharedRide"><span>Share this ride</span></label><label class="check-row"><input type="checkbox" id="womenSafety" name="womenSafety"><span>Women Safety Mode</span></label></div>
     <div class="route-summary" id="routeSummary" hidden><div><span class="muted small">Estimated arrival</span><strong id="routeDuration">—</strong></div><div><span class="muted small">Route distance</span><strong id="routeDistance">—</strong></div><div><span class="muted small">Estimated fare</span><strong id="selectedFare">—</strong></div></div>
     <button class="button button-dark button-block" id="bookRide" type="submit">Find a ride <span>→</span></button><p class="form-message" id="rideMessage" role="status" aria-live="polite">Set your pickup and destination to see an estimate.</p>
   </form>
@@ -49,6 +49,18 @@
 </section>
 <section class="map-section" aria-label="Ride map"><div class="map-toolbar"><div><strong>Dhaka</strong><span class="muted small">Bangladesh</span></div><button class="button button-outline button-small" type="button" id="recenterMap">Recenter map</button></div><div id="rideMap" class="ride-map" role="application" aria-label="Map. Choose pickup and drop-off points."></div><div class="map-help"><span class="map-help-dot"></span> Select Pickup or Drop-off, then tap the map to set a location.</div></section>
 </main>
+<dialog id="bookingWomenSafetyDialog" class="card" aria-labelledby="bookingWomenSafetyTitle" aria-modal="true" style="width:min(620px,calc(100% - 24px));max-height:90vh;overflow:auto;border:1px solid #ddd;border-radius:16px">
+  <form id="bookingWomenSafetyForm" class="stack">
+    <div class="toolbar"><div><p class="eyebrow">PERSONAL SAFETY</p><h2 class="card-title" id="bookingWomenSafetyTitle">Set up Women Safety</h2></div><button type="button" class="button-mini" id="closeBookingWomenSafetyDialog">Close</button></div>
+    <p class="muted small">Would you like to share your live trip location with trusted people? Add one or up to 10 contacts. They receive a private link when your trip starts.</p>
+    <label class="check-row"><input type="checkbox" id="bookingWomenSafetyAutoShare" checked> Automatically share my live location during this trip</label>
+    <div id="bookingWomenSafetyContactRows" class="stack"></div>
+    <button type="button" class="button button-outline button-small" id="addBookingWomenSafetyContact">+ Add another contact</button>
+    <div class="message" id="bookingWomenSafetyDialogMessage" aria-live="polite"></div>
+    <div class="row-actions"><button type="button" class="button button-outline" id="cancelBookingWomenSafety">Not now</button><button type="submit" class="button button-dark" id="saveBookingWomenSafety">Save and continue</button></div>
+    <p class="muted small">Real SMS requires a configured DRIVE SMS gateway. If it is not configured, DRIVE will clearly show Demo mode and will not claim that a text message was sent.</p>
+  </form>
+</dialog>
 <footer class="site-footer"><span>DRIVE © 2026</span><span>Move with confidence.</span><a href="profile.html">Account & preferences</a></footer>
-<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/home.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script><script src="js/api.js"></script><script src="js/drive-ai-widget.js"></script><script src="js/home.js?v=20261203-women-safety-booking-popup-v2"></script>
 </body></html>

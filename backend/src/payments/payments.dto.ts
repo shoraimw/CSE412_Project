@@ -10,7 +10,7 @@ export class CreatePaymentQuoteDto {
 export class CreatePaymentIntentDto {
   @IsOptional() @IsUUID() rideId?:string;
   @IsOptional() @IsUUID() rentalBookingId?:string;
-  @IsIn(['cash','bkash','nagad','card']) method!:string;
+  @IsIn(['cash','bkash']) method!:string;
   @IsIn(CURRENCIES) currency!:CurrencyCode;
 }
 export class SubmitPaymentReferenceDto {

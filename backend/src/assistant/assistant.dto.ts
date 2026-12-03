@@ -63,9 +63,13 @@ export class AssistantVoiceDto {
   messages?: AssistantMessageDto[];
 
   @IsString()
-  @MaxLength(7000000)
+  @MaxLength(3600000)
   @Matches(/^[A-Za-z0-9+/]+={0,2}$/)
   audioBase64!: string;
+
+  @IsOptional()
+  @IsIn(['audio/webm', 'audio/webm;codecs=opus', 'audio/mp4', 'audio/ogg', 'audio/ogg;codecs=opus', 'audio/wav', 'audio/mpeg'])
+  mediaType?: string;
 
   @IsOptional()
   @IsIn(['auto', 'bn', 'en', 'ar', 'zh', 'hi', 'ur', 'ja', 'ko', 'fr', 'es', 'de', 'ru', 'th', 'ms', 'tr', 'it', 'pt', 'id', 'ne'])

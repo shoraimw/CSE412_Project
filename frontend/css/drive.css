@@ -310,3 +310,35 @@
 .assistant-action-stop span{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#f1f3f1;font-size:9px;font-weight:800}
 @media(max-width:560px){.assistant-voice-controls{flex-wrap:wrap;padding:10px 12px 0}.assistant-voice-controls label{width:100%}.assistant-voice-controls select{flex:1;min-width:0}.assistant-voice-controls .button{margin-left:0}.assistant-composer{grid-template-columns:1fr}.assistant-composer button{justify-content:center}}
 .assistant-voice-controls #assistantVoiceStop[hidden]{display:none!important}
+
+
+/* Accessible show/hide password control */
+.password-input-wrap{position:relative;display:flex;align-items:center;width:100%}
+.password-input-wrap input{padding-right:48px!important}
+.password-toggle{position:absolute;right:8px;top:50%;transform:translateY(-50%);width:36px;height:36px;display:grid;place-items:center;border:0;border-radius:7px;background:transparent;color:#777;cursor:pointer;transition:background .15s ease,color .15s ease}
+.password-toggle:hover{background:#f2f2f2;color:#111}
+.password-toggle:focus-visible{outline:2px solid #111;outline-offset:2px}
+.password-toggle svg{display:block;width:18px;height:18px}
+.password-toggle .password-eye-off{display:none}
+.password-toggle[aria-pressed="true"] .password-eye{display:none}
+.password-toggle[aria-pressed="true"] .password-eye-off{display:block}
+
+
+/* Admin verification document review states */
+.verification-status{display:inline-flex;align-items:center;justify-content:center;padding:5px 9px;border:1px solid transparent;border-radius:999px;font-size:10px;font-weight:800;line-height:1.2;text-transform:uppercase;letter-spacing:.35px;white-space:nowrap}
+.verification-status--approved{background:#e9f8ed;color:#207a3a;border-color:#c5e8cd}
+.verification-status--pending{background:#111;color:#fff;border-color:#111}
+.verification-status--rejected{background:#fff0f0;color:#a32929;border-color:#f1caca}
+.verification-status--unknown{background:#f3f3f3;color:#666;border-color:#ddd}
+
+
+/* Admin status labels and wide payment ledger */
+.admin-status{display:inline-flex;align-items:center;justify-content:center;padding:5px 9px;border:1px solid transparent;border-radius:999px;font-size:10px;font-weight:800;line-height:1.2;text-transform:uppercase;letter-spacing:.3px;white-space:nowrap}
+.admin-status--success{background:#e9f8ed;color:#207a3a;border-color:#c5e8cd}
+.admin-status--pending{background:#111;color:#fff;border-color:#111}
+.admin-status--warning{background:#fff3db;color:#805b00;border-color:#f0dfb4}
+.admin-status--danger{background:#ffeded;color:#a32929;border-color:#efc9c9}
+.admin-status--neutral{background:#f3f3f3;color:#666;border-color:#ddd}
+.table-wrap[data-admin-table="payments"] table{min-width:1450px}
+.table-wrap[data-admin-table="payments"] td{white-space:nowrap}
+.table-wrap[data-admin-table="payments"] td:nth-child(3){white-space:normal;min-width:180px}

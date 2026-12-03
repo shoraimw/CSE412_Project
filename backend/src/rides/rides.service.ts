@@ -1,8 +1,8 @@
 import { BadRequestException,ForbiddenException,Injectable,NotFoundException,ServiceUnavailableException, Inject } from '@nestjs/common';
-import {createHash,randomBytes} from 'crypto';
 import {DatabaseService} from '../database/database.service';
 import {FareService} from '../fare/fare.service';
 import {RoutesService} from '../routes/routes.service';
+import {SafetyService} from '../safety/safety.service';
 import {getDriveRuntimeConfig} from '../config/runtime-config';
 import {CreateRideDto,RideLocationDto} from './rides.dto';
 
@@ -10,7 +10,7 @@ type Role='passenger'|'driver'|'vehicle_owner'|'admin';
 function haversine(a:{lat:number;lng:number},b:{lat:number;lng:number}){const rad=(n:number)=>n*Math.PI/180;const dLat=rad(b.lat-a.lat),dLng=rad(b.lng-a.lng);const x=Math.sin(dLat/2)**2+Math.cos(rad(a.lat))*Math.cos(rad(b.lat))*Math.sin(dLng/2)**2;return 6371*2*Math.atan2(Math.sqrt(x),Math.sqrt(1-x));}
 @Injectable()
 export class RidesService{
- constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService){}
+ constructor(@Inject(DatabaseService) private readonly database:DatabaseService,@Inject(FareService) private readonly fare:FareService,@Inject(RoutesService) private readonly routes:RoutesService,@Inject(SafetyService) private readonly safety:SafetyService){}
  private db(token:string){return this.database.userClient(token);}
  private photonLabel(properties:any):string{
   const street=[properties.housenumber,properties.street].map((value:any)=>String(value||'').trim()).filter(Boolean).join(' ');
@@ -460,9 +460,9 @@ export class RidesService{
   if(error||!data)throw new BadRequestException(error?.message||'Ride request could not be saved.');
 
   const {data:preference,error:preferenceError}=await db.from('user_safety_preferences')
-    .select('women_safety_enabled').eq('user_id',userId).maybeSingle();
+    .select('women_safety_enabled,auto_share_location').eq('user_id',userId).maybeSingle();
   if(preferenceError)throw new ServiceUnavailableException(preferenceError.message);
-  const womenSafetyEnabled=!!dto.womenSafetyPreference||!!preference?.women_safety_enabled;
+  const womenSafetyEnabled=dto.womenSafetyPreference??!!preference?.women_safety_enabled;
 
   let womenSafety:any=null;
   if(womenSafetyEnabled){
@@ -499,35 +499,17 @@ export class RidesService{
       if(locationError)throw new Error(locationError.message);
     }
 
-    const {data:contacts,error:contactsError}=await db.from('trusted_contacts')
-      .select('id,contact_name,phone,contact_type')
-      .eq('user_id',userId).eq('contact_type','trusted').order('created_at');
-    if(contactsError)throw new Error(contactsError.message);
-
-    let shareToken:string|null=null,expiresAt:string|null=null;
-    if(contacts?.length){
-      shareToken=randomBytes(32).toString('hex');
-      const tokenHash=createHash('sha256').update(shareToken).digest('hex');
-      expiresAt=new Date(Date.now()+24*60*60*1000).toISOString();
-      const {error:shareError}=await db.from('trip_shares').insert({
-        safety_trip_id:session.id,
-        user_id:userId,
-        token_hash:tokenHash,
-        contact_ids:contacts.map(contact=>contact.id),
-        expires_at:expiresAt,
-      });
-      if(shareError)throw new Error(shareError.message);
-    }
+    // Create the live safety session with the ride request. The private share
+    // link and SMS are created only after the driver starts the trip.
     womenSafety={
       enabled:true,
       sessionId:session.id,
       sessionStarted:true,
-      shareToken,
-      expiresAt,
+      shareToken:null,
+      expiresAt:null,
       initialLocationReceived:!!point,
-      contacts:(contacts||[]).map(contact=>({
-        id:contact.id,name:contact.contact_name,phone:contact.phone,type:contact.contact_type,
-      })),
+      automaticSharingEnabled:preference?.auto_share_location===true,
+      notificationStatus:'WAITING_FOR_TRIP_START',
     };
    }catch(safetyError){
     // A secondary safety-share setup problem must not silently discard the
@@ -774,6 +756,16 @@ export class RidesService{
   if(status==='completed')patch.completed_at=new Date().toISOString();
   const {data,error}=await this.db(token).from('rides').update(patch).eq('id',id).eq('driver_id',userId).eq('status',ride.status).select('*').single();
   if(error||!data)throw new BadRequestException(error?.message||'Trip status could not be updated.');
+  let safetyNotification:any=null;
+  if(status==='in_progress'){
+    try{safetyNotification=await this.safety.notifyRideStart(id);}
+    catch(error){
+      safetyNotification={
+        notificationDelivery:'FAILED',
+        message:error instanceof Error?error.message:'Women Safety SMS notification could not be started.'
+      };
+    }
+  }
   if(status==='completed'){
     try{
       const finalFare=await this.finalizeFare(userId,token,id,role);
@@ -782,7 +774,7 @@ export class RidesService{
       return {...ride,...data,fareFinalizationPending:true,fareWarning:error instanceof Error?error.message:'Final fare calculation is pending.'};
     }
   }
-  return {...ride,...data};
+  return {...ride,...data,...(safetyNotification?{safetyNotification}:{})};
  }
  async finalizeFare(userId:string,token:string,id:string,role:Role){
   if(role!=='driver')throw new ForbiddenException('Only the assigned driver can finalize a ride fare.');

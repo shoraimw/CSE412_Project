@@ -1,6 +1,6 @@
 import { getDriveRuntimeConfig } from './runtime-config';
 
-/** Same-origin Cloudflare requests need no CORS; local development uses a small allowlist. */
+/** Same-origin DRIVE requests need no cross-origin access; local development uses a small allowlist. */
 export function getCorsOptions() {
   const config = getDriveRuntimeConfig();
   const allowedOrigins = config.corsOrigin.split(',').map(x => x.trim()).filter(Boolean);

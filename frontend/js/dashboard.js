@@ -24,6 +24,7 @@
   let paymentMethods=null,paymentMethodsLoaded=false;
   const driverRatings=new Map();
   let safetySessions=[],safetyWatchId=null,safetyLocationSending=false,safetyHeartbeatTimer=null,lastSafetyPosition=null;
+  let safetyAutoShareInFlight=false,safetySettingsSnapshot=null;
   const knownRideStatuses=new Map(), knownPaymentStatuses=new Map();let firstRideLoad=true;
 
   const statusLabel=s=>String(s||'unknown').replaceAll('_',' ');
@@ -242,31 +243,19 @@
       return;
     }
     const wallet=method==='bkash';
+    const walletName='bKash';
     const account=paymentMethods?.walletAccounts?.[method];
     const hasReference=Boolean(currentPayment?.provider_reference);
     const needsIntent=!currentPayment?.id;
     const cash=currentPayment?.gateway_payload?.cashCollection||{};
-    if(wallet&&currentPayment?.gateway_name==='demo'){
-      $('paymentWalletDetails').hidden=false;
-      $('copyWalletNumber').hidden=true;
-      $('paymentWalletText').textContent='Academic bKash simulation only. Do not transfer any real money.';
-      $('paymentReferenceWrap').hidden=hasReference;
-      $('paymentReference').required=!hasReference;
-      $('paymentReference').placeholder='DEMO-ABC123';
-      $('paymentSubmit').hidden=hasReference;
-      $('paymentSubmit').disabled=false;
-      $('paymentSubmit').textContent='Verify demo payment';
-      $('paymentMessage').textContent=hasReference?'Demo payment verified — no money transferred.':'Enter a unique test ID starting with DEMO- (at least 6 characters after the prefix).';
-      return;
-    }
-    $('paymentReference').placeholder='Paste your bKash Transaction ID';
+    $('paymentReference').placeholder='Paste your '+walletName+' Transaction ID';
     $('paymentWalletDetails').hidden=!wallet;
     $('copyWalletNumber').hidden=!wallet;
-    $('copyWalletNumber').textContent='Copy bKash number';
+    $('copyWalletNumber').textContent='Copy '+walletName+' number';
     $('copyWalletNumber').disabled=!account?.number||account?.demoOnly===true;
     $('paymentWalletText').textContent=account?.number
       ?'Send exactly '+driveBdtMoney(ridePaymentAmount(paymentRide,currentPayment))+' BDT to '+account.number+'. Display equivalent: '+driveMoney(ridePaymentAmount(paymentRide,currentPayment))+'. Copy the number, complete the transfer, then paste the Transaction ID below.'
-      :'The bKash payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
+      :'The '+walletName+' payment number has not been configured yet. Please contact DRIVE support; do not send money to a placeholder number.';
     $('paymentReferenceWrap').hidden=!wallet||hasReference||needsIntent;
     $('paymentReference').required=wallet&&!hasReference&&!needsIntent;
     if(wallet){
@@ -276,14 +265,14 @@
         $('paymentSubmit').disabled=false;
       }else if(needsIntent){
         $('paymentMessage').textContent=account?.number
-          ?'Continue to create your bKash payment record. The Transaction ID can be submitted after the transfer.'
+          ?'Continue to create your '+walletName+' payment record. The Transaction ID can be submitted after the transfer.'
           :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
         $('paymentSubmit').hidden=false;
-        $('paymentSubmit').textContent='Continue to bKash';
+        $('paymentSubmit').textContent='Continue to '+walletName;
         $('paymentSubmit').disabled=!account?.number||account?.demoOnly===true;
       }else{
         $('paymentMessage').textContent=account?.number
-          ?'After paying, paste the Transaction ID from your bKash receipt. Admin verification is required before this payment is marked complete.'
+          ?'After paying, paste the Transaction ID from your '+walletName+' receipt. Admin verification is required before this payment is marked complete.'
           :'The merchant number is not configured yet, so this payment cannot be submitted. Contact the administrator.';
         $('paymentSubmit').hidden=false;
         $('paymentSubmit').textContent='Submit transaction ID';
@@ -324,7 +313,7 @@
     }
     try{
       await navigator.clipboard.writeText(String(account.number));
-      $('paymentMessage').textContent=(method==='bkash'?'bKash':'Nagad')+' number copied. Complete the transfer, then paste the Transaction ID.';
+      $('paymentMessage').textContent='bKash number copied. Complete the transfer, then paste the Transaction ID.';
       $('paymentMessage').className='message success';
     }catch{
       $('paymentMessage').textContent='Clipboard access is unavailable. Please select and copy the displayed number manually.';
@@ -373,7 +362,6 @@
         $('paymentReferenceWrap').hidden=true;
         $('paymentSubmit').hidden=true;
         $('paymentMessage').textContent=result.message||'Transaction ID submitted. Waiting for manual admin verification.';
-        if(result.payment?.status==='paid'&&result.payment?.gateway_name==='demo')driveToast('Demo Payment Successful — no real money transferred.');
         $('paymentMessage').className='message warning';
         await load();
       }
@@ -446,7 +434,7 @@
     try{rides=await driveRequest('/rides/my-bookings');}catch(error){$('activeRides').innerHTML='<div class="empty-state">'+driveEscape(error.message)+'</div>';}
     currentRides=Array.isArray(rides)?rides:[];
     try{notifications=await driveRequest('/notifications');}catch{}
-    try{const result=await driveRequest('/payments/me');if(Array.isArray(result)){payments=result;for(const payment of payments){if(knownPaymentStatuses.has(payment.id)&&knownPaymentStatuses.get(payment.id)!=='paid'&&payment.status==='paid')driveToast(payment.gateway_name==='demo'?'Demo Payment Successful — no real money transferred.':'Payment Successful — '+driveMoney(payment.amount));knownPaymentStatuses.set(payment.id,payment.status);}}}catch{/* Preserve the last known payment state during transient errors. */}
+    try{const result=await driveRequest('/payments/me');if(Array.isArray(result)){payments=result;for(const payment of payments){if(knownPaymentStatuses.has(payment.id)&&knownPaymentStatuses.get(payment.id)!=='paid'&&payment.status==='paid')driveToast('Payment Successful — '+driveMoney(payment.amount));knownPaymentStatuses.set(payment.id,payment.status);}}}catch{/* Preserve the last known payment state during transient errors. */}
     syncMandatoryPayment(rides);
     let sharedRides=[],myReviews=[],supportCases=[];
     try{sharedRides=await driveRequest('/rides/shared');if(!Array.isArray(sharedRides))sharedRides=[];}catch{}
@@ -579,7 +567,7 @@
 
     $('recentActivity').innerHTML=notifications.items?.length?notifications.items.slice(0,5).map(note=>item(note.title,note.body,note.read_at?'':'new')).join(''):'<div class="empty-state">No new updates.</div>';
     $('paymentHistory').innerHTML=payments.length?payments.slice(0,8).map(payment=>{
-      const refAction=['bkash','nagad'].includes(String(payment.method).toLowerCase())&&payment.status==='pending'&&!payment.provider_reference
+      const refAction=String(payment.method).toLowerCase()==='bkash'&&payment.status==='pending'&&!payment.provider_reference
         ?miniButton('Add transaction ID','data-reference',payment.id):'';
       const cash=payment.gateway_payload?.cashCollection||{};
       const cashMeta=payment.method==='cash'&&cash.driverResponse==='not_received'
@@ -595,7 +583,7 @@
         :payment.status;
       const receiptAction=payment.status==='paid'?miniButton('View receipt','data-payment-result',payment.id):miniButton('View status','data-payment-result',payment.id);
       const amountText=payment.currency==='BDT'?driveMoney(payment.amount):Number(payment.amount).toFixed(2)+' '+payment.currency;
-      return item(amountText+' · '+payment.method+(payment.gateway_name==='demo'?' · DEMO (no real money)':''),meta,status,refAction+receiptAction);
+      return item(amountText+' · '+payment.method,meta,status,refAction+receiptAction);
     }).join(''):'<div class="empty-state">No payments yet. Eligible trips can be paid from the trip list.</div>';
     $('paymentHistory').querySelectorAll('[data-reference]').forEach(button=>button.addEventListener('click',()=>{
       const payment=payments.find(p=>p.id===button.dataset.reference);const ride=rides.find(r=>r.rideId===payment?.ride_id);openPayment(ride,payment);
@@ -606,12 +594,13 @@
 
     try{
       const settings=await driveRequest('/safety/settings');
+      safetySettingsSnapshot=settings;
       let trustedContacts=Array.isArray(settings.trustedContacts)?settings.trustedContacts.slice():[];
       let emergencyContacts=Array.isArray(settings.emergencyContacts)?settings.emergencyContacts.slice():[];
       const renderContactList=()=>{
         const all=[...trustedContacts.map((x,i)=>({...x,kind:'trusted',index:i})),...emergencyContacts.map((x,i)=>({...x,kind:'emergency',index:i}))];
         $('safetyContactList').innerHTML=all.length?all.map(contact=>
-          '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(contact.name)+'</strong><small>'+driveEscape(contact.phone)+' · '+driveEscape(contact.relation||'Contact')+' · '+(contact.kind==='trusted'?'Trip sharing':'Emergency')+'</small></div><button class="button-mini danger" data-remove-contact="'+contact.kind+':'+contact.index+'">Remove</button></div>'
+          '<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(contact.name)+'</strong><small>'+driveEscape(contact.phone)+' · '+driveEscape(contact.relation||'Contact')+' · '+(contact.kind==='trusted'?'Trip sharing':'Emergency / Women Safety')+'</small></div><button class="button-mini danger" data-remove-contact="'+contact.kind+':'+contact.index+'">Remove</button></div>'
         ).join(''):'<div class="empty-state">No trusted or emergency contacts saved yet.</div>';
         $('safetyContactList').querySelectorAll('[data-remove-contact]').forEach(button=>button.addEventListener('click',()=>{
           const [kind,index]=button.dataset.removeContact.split(':');
@@ -621,18 +610,126 @@
       };
       $('safetyPreferences').innerHTML=
         '<label class="check-row"><input type="checkbox" id="womenSafetyToggle" '+(settings.womenSafetyEnabled?'checked':'')+'> Women Safety Mode</label>'+
+        '<p class="muted small">When enabled, you can choose trusted emergency contacts. If automatic sharing is enabled, they receive a private live-trip link when your ride starts.</p>'+
         '<label class="check-row"><input type="checkbox" id="verifiedDriverToggle" '+(settings.preferVerifiedDrivers!==false?'checked':'')+'> Prefer verified drivers</label>'+
         '<hr class="muted-line"><div id="safetyMonitor" class="stack"><p class="muted small">Checking active trip location sharing…</p></div><strong>Trusted & emergency contacts</strong>'+
-        '<p class="muted small">Trusted contacts can receive your private trip link. Emergency contacts are shown after an SOS alert; you must choose to call or text them.</p>'+
+        '<p class="muted small">Emergency contacts can receive automatic live-trip SMS when Women Safety Mode and automatic sharing are enabled. Trusted contacts remain available for manual trip sharing.</p>'+
         '<div id="safetyContactList" class="list"></div>'+
         '<div class="form-grid">'+
           '<div class="form-field"><label for="contactName">Contact name</label><input id="contactName" maxlength="80" placeholder="Full name"></div>'+
           '<div class="form-field"><label for="contactPhone">Phone number</label><input id="contactPhone" type="tel" maxlength="20" pattern="\\+?[0-9][0-9\\s-]{6,18}" placeholder="+8801XXXXXXXXX"></div>'+
           '<div class="form-field"><label for="contactRelation">Relationship</label><input id="contactRelation" maxlength="40" placeholder="Family, friend…"></div>'+
-          '<div class="form-field"><label for="contactKind">Contact type</label><select id="contactKind"><option value="trusted">Trusted trip contact</option><option value="emergency">Emergency contact</option></select></div>'+
+          '<div class="form-field"><label for="contactKind">Contact type</label><select id="contactKind"><option value="trusted">Trusted trip contact</option><option value="emergency">Emergency / Women Safety</option></select></div>'+
         '</div>'+
         '<div class="row-actions"><button class="button button-outline button-small" id="addSafetyContact" type="button">Add contact</button><button class="button button-dark button-small" id="saveSafety" type="button">Save preferences & contacts</button></div>';
       renderContactList();
+
+      const womenDialog=$('womenSafetyDialog');
+      const womenRows=$('womenSafetyContactRows');
+      const addWomenRow=(contact={})=>{
+        if(womenRows.children.length>=10){
+          $('womenSafetyDialogMessage').textContent='You can add up to 10 emergency contacts.';
+          $('womenSafetyDialogMessage').className='message warning';return;
+        }
+        const row=document.createElement('div');
+        row.className='form-grid safety-contact-row';row.style.marginBottom='10px';
+        const makeField=(caption,type,placeholder,value,maxLength)=>{
+          const wrap=document.createElement('div');wrap.className='form-field';
+          const label=document.createElement('label');label.textContent=caption;
+          const input=document.createElement('input');input.type=type;input.placeholder=placeholder;input.maxLength=maxLength;input.value=value||'';
+          if(type==='tel'){input.autocomplete='tel';input.pattern='\\+?[0-9][0-9\\s-]{6,18}';}
+          wrap.append(label,input);row.append(wrap);return input;
+        };
+        row._name=makeField('Contact name','text','Full name',contact.name,80);
+        row._phone=makeField('Mobile number','tel','+8801XXXXXXXXX',contact.phone,20);
+        row._relation=makeField('Relationship (optional)','text','Family, friend…',contact.relation,40);
+        const remove=document.createElement('button');remove.type='button';remove.className='button-mini danger';remove.textContent='Remove contact';
+        remove.addEventListener('click',()=>row.remove());row.append(remove);womenRows.append(row);
+      };
+      const openWomenDialog=()=>{
+        womenRows.replaceChildren();
+        if(emergencyContacts.length)emergencyContacts.forEach(addWomenRow);else addWomenRow();
+        $('womenSafetyAutoShare').checked=settings.womenSafetyEnabled?settings.autoShareLocation===true:true;
+        $('womenSafetyDialogMessage').textContent='Add 1–10 people. Automatic sharing starts when your ride status becomes In Progress.';
+        $('womenSafetyDialogMessage').className='message';
+        if(typeof womenDialog.showModal==='function')womenDialog.showModal();else womenDialog.setAttribute('open','');
+      };
+      const closeWomenDialog=()=>{
+        if(typeof womenDialog.close==='function'&&womenDialog.open)womenDialog.close();else womenDialog.removeAttribute('open');
+      };
+      $('womenSafetyToggle').addEventListener('change',async()=>{
+        if($('womenSafetyToggle').checked){openWomenDialog();return;}
+        const toggle=$('womenSafetyToggle');toggle.disabled=true;
+        try{
+          const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify({
+            womenSafetyEnabled:false,autoShareLocation:false,
+            preferVerifiedDrivers:$('verifiedDriverToggle').checked,trustedContacts,emergencyContacts
+          })});
+          safetySettingsSnapshot=saved;
+          $('safetyMessage').textContent='Women Safety Mode is off. Automatic sharing will not start for new trips.';
+          $('safetyMessage').className='message success';
+        }catch(error){
+          toggle.checked=true;$('safetyMessage').textContent=error.message;$('safetyMessage').className='message error';
+        }finally{toggle.disabled=false;}
+      });
+      $('addWomenSafetyContact').addEventListener('click',()=>addWomenRow());
+      $('cancelWomenSafety').addEventListener('click',()=>{closeWomenDialog();$('womenSafetyToggle').checked=false;});
+      $('closeWomenSafetyDialog').addEventListener('click',()=>{closeWomenDialog();$('womenSafetyToggle').checked=false;});
+      womenDialog.addEventListener('cancel',()=>{$('womenSafetyToggle').checked=false;});
+      $('womenSafetyForm').addEventListener('submit',async event=>{
+        event.preventDefault();
+        const contacts=[],seen=new Set();
+        for(const row of Array.from(womenRows.children)){
+          const name=row._name.value.trim(),phone=row._phone.value.trim(),relation=row._relation.value.trim();
+          if(!name&&!phone&&!relation)continue;
+          if(!name||!phone||!/^\+?[0-9][0-9\s-]{6,18}$/.test(phone)){
+            $('womenSafetyDialogMessage').textContent='Every contact needs a name and a valid mobile number.';
+            $('womenSafetyDialogMessage').className='message error';return;
+          }
+          const normalized=phone.replace(/[\s-]/g,'');
+          if(seen.has(normalized)){
+            $('womenSafetyDialogMessage').textContent='The same mobile number cannot be added more than once.';
+            $('womenSafetyDialogMessage').className='message error';return;
+          }
+          seen.add(normalized);contacts.push({name,phone,relation});
+        }
+        if(contacts.length>10){
+          $('womenSafetyDialogMessage').textContent='You can add up to 10 emergency contacts.';
+          $('womenSafetyDialogMessage').className='message error';return;
+        }
+        const saveButton=$('saveWomenSafety');saveButton.disabled=true;
+        try{
+          const autoShare=$('womenSafetyAutoShare').checked;
+          const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify({
+            womenSafetyEnabled:true,autoShareLocation:autoShare,
+            preferVerifiedDrivers:$('verifiedDriverToggle').checked,trustedContacts,emergencyContacts:contacts
+          })});
+          safetySettingsSnapshot=saved;emergencyContacts=saved.emergencyContacts||[];trustedContacts=saved.trustedContacts||[];
+          $('womenSafetyToggle').checked=true;renderContactList();closeWomenDialog();
+          $('safetyMessage').textContent=autoShare
+            ?(emergencyContacts.length?'Women Safety Mode enabled. Your live trip link will be shared automatically when a ride starts.':'Women Safety Mode enabled. Add at least one emergency contact to activate automatic sharing.')
+            :'Women Safety Mode enabled. Automatic live location sharing is off; you can still share a trip manually.';
+          $('safetyMessage').className='message success';
+          const activeRide=currentRides.find(ride=>ride.status==='in_progress'&&ride.rideId&&ride.womenSafetyPreference===true);
+          if(autoShare&&emergencyContacts.length&&activeRide){
+            safetyAutoShareInFlight=true;
+            try{
+              const result=await driveRequest('/safety/rides/'+encodeURIComponent(activeRide.rideId)+'/share',{method:'POST',body:JSON.stringify({})});
+              const url=result.shareUrl||new URL('shared-trip.html?token='+encodeURIComponent(result.shareToken),window.location.href).toString();
+              try{sessionStorage.setItem('drive_pending_share_url',url);}catch{}
+              setupShareLink(url);
+              $('shareLinkMessage').textContent=result.message;
+              $('shareLinkMessage').className=result.notificationDelivery==='SENT'?'message success':'message warning';
+            }catch(error){
+              $('safetyMessage').textContent+=' Current trip sharing could not start: '+error.message;
+              $('safetyMessage').className='message warning';
+            }finally{safetyAutoShareInFlight=false;}
+          }
+        }catch(error){
+          $('womenSafetyDialogMessage').textContent=error.message;$('womenSafetyDialogMessage').className='message error';
+        }finally{saveButton.disabled=false;}
+      });
+
       $('addSafetyContact').addEventListener('click',()=>{
         const name=$('contactName').value.trim(),phone=$('contactPhone').value.trim(),relation=$('contactRelation').value.trim();
         if(!name||!phone||!/^\+?[0-9][0-9\s-]{6,18}$/.test(phone)){
@@ -652,15 +749,18 @@
           const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify({
             womenSafetyEnabled:$('womenSafetyToggle').checked,
             preferVerifiedDrivers:$('verifiedDriverToggle').checked,
+            autoShareLocation:safetySettingsSnapshot?.autoShareLocation??false,
             trustedContacts,emergencyContacts
           })});
-          trustedContacts=saved.trustedContacts||[];emergencyContacts=saved.emergencyContacts||[];
+          safetySettingsSnapshot=saved;trustedContacts=saved.trustedContacts||[];emergencyContacts=saved.emergencyContacts||[];
           renderContactList();
           $('safetyMessage').textContent='Safety preferences and contacts saved.';$('safetyMessage').className='message success';
         }catch(error){$('safetyMessage').textContent=error.message;$('safetyMessage').className='message error';}
         finally{$('saveSafety').disabled=false;}
       });
-    }catch{$('safetyPreferences').innerHTML='<div class="empty-state">Safety preferences are unavailable.</div>';}
+    }catch(error){
+      $('safetyPreferences').innerHTML='<div class="empty-state">Safety preferences are unavailable: '+driveEscape(error.message)+'</div>';
+    }
 
     setupTracking(active);
     setupSafetyTracking(rides).catch(error=>{const node=$('safetyMonitor');if(node)node.textContent='Safety monitoring is unavailable: '+error.message;});
@@ -671,6 +771,7 @@
 
   async function setupSafetyTracking(rides){
     try{
+      const settings=await driveRequest('/safety/settings');
       safetySessions=await driveRequest('/safety/trips/active');
       const remaining=[];
       for(const session of safetySessions){
@@ -680,6 +781,37 @@
         }else remaining.push(session);
       }
       safetySessions=remaining;
+
+      // Automatic sharing starts only after the passenger's ride is marked in progress.
+      const activeRide=settings.womenSafetyEnabled&&settings.autoShareLocation===true&&
+        Array.isArray(settings.emergencyContacts)&&settings.emergencyContacts.length
+        ?rides.find(ride=>ride.status==='in_progress'&&ride.rideId&&ride.womenSafetyPreference===true):null;
+      const matchingSession=activeRide&&safetySessions.find(session=>
+        (session.rideId&&session.rideId===activeRide.rideId)||
+        (session.rideRequestId&&session.rideRequestId===activeRide.requestId)
+      );
+      const alreadyNotified=Boolean(matchingSession?.autoShareNotifiedAt);
+      if(alreadyNotified&&matchingSession?.autoShareDelivery?.message&&$('safetyMessage')){
+        $('safetyMessage').textContent=matchingSession.autoShareDelivery.message;
+        $('safetyMessage').className=matchingSession.autoShareDelivery.status==='SENT'?'message success':'message warning';
+      }
+      if(activeRide&&!alreadyNotified&&!safetyAutoShareInFlight){
+        safetyAutoShareInFlight=true;
+        try{
+          const result=await driveRequest('/safety/rides/'+encodeURIComponent(activeRide.rideId)+'/share',{method:'POST',body:JSON.stringify({})});
+          const url=result.shareUrl||new URL('shared-trip.html?token='+encodeURIComponent(result.shareToken),window.location.href).toString();
+          try{sessionStorage.setItem('drive_pending_share_url',url);}catch{}
+          setupShareLink(url);
+          if($('shareLinkMessage')){
+            $('shareLinkMessage').textContent=result.message||'Private live-trip link created.';
+            $('shareLinkMessage').className=result.notificationDelivery==='SENT'?'message success':'message warning';
+          }
+          safetySessions=await driveRequest('/safety/trips/active');
+        }catch(error){
+          if($('safetyMessage')){$('safetyMessage').textContent='Automatic Women Safety sharing could not start: '+error.message;$('safetyMessage').className='message warning';}
+        }finally{safetyAutoShareInFlight=false;}
+      }
+
       const node=$('safetyMonitor');
       if(!node)return;
       node.innerHTML=safetySessions.length?safetySessions.map(session=>
@@ -758,13 +890,13 @@
     const button=$('shareActiveTrip');button.disabled=true;
     try{
       const result=await driveRequest('/safety/rides/'+encodeURIComponent(ride.rideId)+'/share',{method:'POST',body:JSON.stringify({})});
-      const url=new URL('shared-trip.html?token='+encodeURIComponent(result.shareToken),window.location.href).toString();
+      const url=result.shareUrl||new URL('shared-trip.html?token='+encodeURIComponent(result.shareToken),window.location.href).toString();
       try{sessionStorage.setItem('drive_pending_share_url',url);}catch{}
       setupShareLink(url);
       await setupSafetyTracking(currentRides);
       window.driveNotifyRide?.(ride.rideId,'trip_shared','passenger');
-      $('shareLinkMessage').textContent='Your private link is ready. Copy it and send it to a trusted contact. Link expires '+driveDate(result.expiresAt)+'.';
-      $('shareLinkMessage').className='message success';
+      $('shareLinkMessage').textContent=result.message||('Private link ready. Expires '+driveDate(result.expiresAt)+'.');
+      $('shareLinkMessage').className=result.notificationDelivery==='SENT'?'message success':'message warning';
     }catch(error){driveToast(error.message);}
     finally{button.disabled=false;}
   });

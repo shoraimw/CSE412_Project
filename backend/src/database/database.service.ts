@@ -14,8 +14,6 @@ export class DatabaseService {
       urlConfigured: Boolean(this.url),
       keyConfigured: Boolean(this.key),
       serviceRoleConfigured: Boolean(this.config.supabaseServiceRoleKey),
-      sslcommerzConfigured: Boolean(this.config.sslcommerzStoreId && this.config.sslcommerzStorePassword),
-      paymentWebhookSecretConfigured: Boolean(this.config.drivePaymentWebhookSecret),
     };
   }
 

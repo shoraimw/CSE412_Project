@@ -129,6 +129,10 @@
     });
   }
 
+  function isGatewayBillingBlocked(message) {
+    return /to use free ai gateway credit|add a credit card|vercel ai gateway account verification/i.test(String(message || ''));
+  }
+
   function updateVoiceModeUI() {
     if (voiceStopButton) voiceStopButton.hidden = !voiceModeEnabled;
     if (micButton) micButton.title = voiceModeEnabled ? 'Record or stop the current voice message' : 'Start voice conversation';
@@ -156,8 +160,19 @@
     speaker.className = 'assistant-speaker';
     speaker.textContent = role === 'user' ? 'YOU' : 'DRIVE AI';
     const paragraph = document.createElement('p');
-    paragraph.textContent = String(content || '');
-    article.append(speaker, paragraph);
+    const messageText = String(content || '');
+    const gatewaySetupUrl = 'https://vercel.com/d?to=%2F%5Bteam%5D%2F%7E%2Fai%3Fmodal%3Dadd-credit-card';
+    if (role === 'assistant' && messageText.includes(gatewaySetupUrl)) {
+      paragraph.textContent = messageText.replace(gatewaySetupUrl, '').trim();
+      const billingLink = element('a', 'assistant-dashboard-link', 'Open Vercel AI Gateway billing settings →');
+      billingLink.href = gatewaySetupUrl;
+      billingLink.target = '_blank';
+      billingLink.rel = 'noopener noreferrer';
+      article.append(speaker, paragraph, billingLink);
+    } else {
+      paragraph.textContent = messageText;
+      article.append(speaker, paragraph);
+    }
     if (role === 'assistant' && 'speechSynthesis' in window) {
       const listen = element('button', 'assistant-speak-button', '🔊 Listen');
       listen.type = 'button';
@@ -506,6 +521,11 @@
       thinking.remove();
       history = historyBeforeRequest;
       const reply = error.message || 'DRIVE AI is temporarily unavailable. Please try again.';
+      if (isGatewayBillingBlocked(reply)) {
+        voiceModeEnabled = false;
+        window.speechSynthesis?.cancel();
+        updateVoiceModeUI();
+      }
       appendMessage('assistant', reply);
       status.textContent = reply;
       status.className = 'assistant-input-note error';
@@ -539,7 +559,7 @@
       if (voiceModeEnabled) scheduleVoiceRestart();
       return;
     }
-    if (blob.size > 5 * 1024 * 1024) {
+    if (blob.size > 2.5 * 1024 * 1024) {
       status.textContent = 'That voice message is too large. Please record for up to 3 minutes and try again.';
       status.className = 'assistant-input-note error';
       input.disabled = false;
@@ -556,7 +576,7 @@
     status.className = 'assistant-input-note';
     status.textContent = 'Transcribing your voice and planning your journey…';
     const thinking = element('article', 'assistant-message assistant assistant-thinking');
-    thinking.append(element('span', 'assistant-speaker', 'DRIVE AI'), element('p', '', 'Listening…'));
+    thinking.append(element('span', 'assistant-speaker', 'DRIVE AI'), element('p', '', 'Transcribing your voice…'));
     messageList.appendChild(thinking);
     messageList.scrollTop = messageList.scrollHeight;
 
@@ -572,6 +592,7 @@
         body: JSON.stringify({
           messages: history.slice(-11),
           audioBase64,
+          mediaType: blob.type || 'audio/webm',
           language: voiceLanguage?.value || 'auto',
           ...(freshCurrentLocation() ? { currentLocation: freshCurrentLocation() } : {}),
         })
@@ -615,7 +636,16 @@
         : 'Voice message understood. You can keep chatting in text or voice.';
     } catch (error) {
       thinking.remove();
-      const message = error.message || 'Voice transcription is temporarily unavailable.';
+      const message = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+        ? 'Voice processing took too long. Please record a shorter message and try again.'
+        : /Failed to fetch|NetworkError/i.test(error?.message || '')
+          ? 'Could not reach DRIVE AI. Check your internet connection and try again.'
+          : error.message || 'Voice transcription is temporarily unavailable.';
+      if (isGatewayBillingBlocked(message)) {
+        voiceModeEnabled = false;
+        window.speechSynthesis?.cancel();
+        updateVoiceModeUI();
+      }
       appendMessage('assistant', message);
       status.textContent = message;
       status.className = 'assistant-input-note error';
@@ -684,7 +714,7 @@
       });
       const supportedTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4'];
       const mimeType = supportedTypes.find(type => MediaRecorder.isTypeSupported?.(type));
-      const recorderOptions = { audioBitsPerSecond: 48000 };
+      const recorderOptions = { audioBitsPerSecond: 32000 };
       if (mimeType) recorderOptions.mimeType = mimeType;
       mediaRecorder = new MediaRecorder(mediaStream, recorderOptions);
       recordingChunks = [];

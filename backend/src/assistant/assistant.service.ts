@@ -21,7 +21,7 @@ type ModelMessage = {
   name?: string;
 };
 
-const MODEL = '@cf/zai-org/glm-4.7-flash';
+const MODEL = 'zai/glm-4.7-flash';
 const MAX_TOOL_ROUNDS = 3;
 const MAX_TOOL_CALLS = 4;
 const VOICE_LANGUAGE_NAMES: Record<string, string> = {
@@ -34,6 +34,33 @@ const VOICE_LANGUAGE_NAMES: Record<string, string> = {
   uk: 'Ukrainian', vi: 'Vietnamese', he: 'Hebrew', el: 'Greek',
 };
 
+function aiProviderUserMessage(error: unknown, mode: 'chat' | 'voice'): string {
+  const message = error instanceof Error ? error.message : String(error || '');
+  if (/Vercel AI Gateway authentication is not configured/i.test(message)) {
+    return 'DRIVE AI is not connected to Vercel AI Gateway. Please ask the administrator to enable Vercel OIDC for the drive-platform project.';
+  }
+  if (/AI Gateway (?:transcription )?request failed.*(?:401|403)|unauthorized|forbidden/i.test(message)) {
+    return 'DRIVE AI could not authenticate with Vercel AI Gateway. Please ask the administrator to check the Vercel OIDC connection for the production project.';
+  }
+  if (/AI Gateway (?:transcription )?request failed.*402|insufficient_funds|quota_for_entity_exceeded|customer_verification_required|budget/i.test(message)) {
+    return 'DRIVE AI is temporarily unavailable because its AI Gateway credits or project budget need attention. Please contact the administrator.';
+  }
+  if (/AI Gateway (?:transcription )?request failed.*429|rate limit|too many requests/i.test(message)) {
+    return 'DRIVE AI is busy right now. Please wait a moment and try again.';
+  }
+  if (/AI Gateway (?:transcription )?request failed.*(?:400|404)/i.test(message)) {
+    return 'DRIVE AI could not process this request. Please try again with a shorter message or a new voice recording.';
+  }
+  if (/TimeoutError|AbortError|timed out|aborted due to timeout/i.test(message)) {
+    return mode === 'voice'
+      ? 'Voice processing took too long. Please record a shorter message and try again.'
+      : 'DRIVE AI is taking longer than expected. Please try again in a moment.';
+  }
+  return mode === 'voice'
+    ? 'DRIVE AI voice transcription is temporarily unavailable. Please try again or type your message.'
+    : 'DRIVE AI is temporarily unavailable. Please try again in a moment.';
+}
+
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
 You can understand and reply in Bangla, Banglish (Bangla written with Latin letters), English, Hindi, Urdu, Arabic, Chinese, Japanese, Korean, French, Spanish, German, Russian, Thai, Malay, Indonesian, Nepali, Portuguese and other supported languages. Automatically detect the customer's language and reply naturally in that same language unless they ask for a translation. Be warm, concise, and practical.
@@ -43,6 +70,7 @@ IMPORTANT SAFETY AND ACTION RULES:
 - Ask one short follow-up question when a required detail is missing. Never guess pickup, destination, vehicle type, or the customer's choice.
 - LOCATION-FIRST RULE: When a customer gives a home address, current location, pickup, drop-off, road, area, building, or landmark in any supported language, resolve it with search_locations before asking them for more details.
 - CURRENT GPS RULE: If the customer says detect/find/use my current location, from here, near me, or equivalent, use the browser GPS metadata supplied with this request as the pickup. If GPS metadata is missing, ask them to tap the visible “Use my location” button and grant browser permission; never ask them to type a full address or landmark just to detect their device location. Never invent GPS coordinates. Do not ignore an address and do not reply with a generic "Where would you like to go?" after the customer has already supplied a location.
+- COMPOUND RIDE REQUEST RULE: A single message may contain pickup, destination, vehicle choice, fare question and a request to find a ride. Process every detail in that same turn; never stop after acknowledging pickup or ask for a destination that is already stated. If the customer says “Riajbagh is my location” or “[place] is my location”, treat the named place as their explicit pickup address, not as a command to fetch GPS. When pickup and destination are both written, resolve them as two separate location searches; never search the entire sentence as one place. If the customer asks to find/book a ride and asks for the fare, use prepare_ride_confirmation because it returns the authoritative fare and confirmation card in one step.
 - If the customer says "my home", "my address", "I live here", or equivalent Bangla/Banglish wording, treat that location as their proposed pickup. Preserve house/flat/road numbers from the original words. Use the map candidates returned by search_locations; never invent coordinates or a more precise building.
 - If a map result is area-level, say it is an approximate area match and ask the customer to confirm the area or select a nearby landmark/map pin. Do not claim that an area centroid is their exact home. If a building-level result is returned, show its exact returned label and ask for confirmation when needed.
 - If the customer has provided only a pickup, acknowledge it and ask for the destination. Do not ask them to repeat the pickup address. Ask only for the next missing detail.
@@ -244,63 +272,35 @@ export class AssistantService {
   async voiceChat(userId: string, token: string, dto: AssistantVoiceDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
-      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API Worker yet.');
+      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API yet.');
     }
     const audio = String(dto.audioBase64 || '').trim();
-    if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
+    if (audio.length < 100 || audio.length > 3600000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
       throw new BadRequestException('Please record an audio message up to 3 minutes long and try again.');
     }
 
-    // Reserve a voice slot before paying for Whisper inference.
+    // Reserve a voice slot before paying for transcription inference.
     await this.consumeQuota(token, true);
 
-    let transcription: any;
     const requestedLanguage = String(dto.language || 'auto').toLowerCase();
-    const whisperPrompt = 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.';
-    const runWhisper = (language?: string, withContext = true, model = '@cf/openai/whisper-large-v3-turbo') => runtime.ai!.run(model, {
-      audio,
-      task: 'transcribe',
-      ...(language && language !== 'auto' ? { language } : {}),
-      ...(withContext ? { condition_on_previous_text: false, initial_prompt: whisperPrompt } : {}),
-    });
-
+    let transcription: any;
     try {
-      transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
-    } catch (primaryError) {
-      console.warn('DRIVE AI primary Whisper request failed; retrying with the minimal model input:', primaryError);
-      try {
-        transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
-      } catch (minimalError) {
-        console.warn('DRIVE AI minimal Whisper retry failed; trying the standard Whisper model:', minimalError);
-        try {
-          transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
-        } catch (fallbackError) {
-          console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
-          throw new ServiceUnavailableException('Voice transcription is temporarily unavailable. Please try recording again, or use the message box.');
-        }
-      }
+      transcription = await runtime.ai.run('openai/gpt-transcribe', {
+        audio,
+        mediaType: dto.mediaType || 'audio/webm',
+        task: 'transcribe',
+        ...(requestedLanguage !== 'auto' ? { language: requestedLanguage } : {}),
+      });
+    } catch (error) {
+      console.error('DRIVE AI voice transcription failed:', error);
+      throw new ServiceUnavailableException(aiProviderUserMessage(error, 'voice'));
     }
 
-    let transcriptText = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
+    const transcriptText = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
     if (!transcriptText) {
-      console.warn('DRIVE AI Whisper returned an empty transcript; retrying once without optional decoding settings.');
-      try {
-        const retry: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
-        const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
-        if (retryText) transcription = retry, transcriptText = retryText;
-      } catch (retryError) {
-        console.warn('DRIVE AI empty-transcript retry failed:', retryError);
-      }
-      if (!transcriptText) {
-        try {
-          const fallback: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
-          const fallbackText = String(fallback?.text || fallback?.transcription_info?.text || '').trim();
-          if (fallbackText) transcription = fallback, transcriptText = fallbackText;
-        } catch (fallbackError) {
-          console.warn('DRIVE AI standard Whisper empty-transcript fallback failed:', fallbackError);
-        }
-      }
+      throw new BadRequestException('I could not detect clear speech. Keep your phone closer, speak naturally, reduce background noise, and try again—or type your message.');
     }
+
     let detectedLanguage = requestedLanguage !== 'auto'
       ? requestedLanguage
       : String(transcription?.transcription_info?.language || transcription?.language || 'auto').toLowerCase().split('-')[0];
@@ -329,50 +329,23 @@ export class AssistantService {
       const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
       const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
       const likelyBanglaDespiteDevanagari = hasDevanagariScript && devanagariBanglaCount >= 2;
-      const likelyBanglish = /\b(?:en|hi)\b/.test(detectedLanguage) && romanBanglaCount >= 2;
-      const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish
-        ? 'bn'
-        : hasArabicScript && (detectedLanguage !== 'ar' && (!['ur', 'fa'].includes(detectedLanguage) || hasArabicPhraseMarkers))
-          ? 'ar'
-          : null;
+      const likelyBanglish = /(?:en|hi)/.test(detectedLanguage) && romanBanglaCount >= 2;
 
-      if (hasBengaliScript) {
+      if (hasBengaliScript || likelyBanglish) {
         detectedLanguage = 'bn';
-      } else if (retryLanguage) {
-        try {
-          const retry: any = await runWhisper(retryLanguage);
-          const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
-          const retryHasExpectedScript = retryLanguage === 'bn'
-            ? /[\u0980-\u09FF]/.test(retryText)
-            : /[\u0600-\u06FF]/.test(retryText);
-          if (retryText && retryHasExpectedScript) {
-            transcription = retry;
-            transcriptText = retryText;
-            detectedLanguage = retryLanguage;
-          } else if (retryLanguage === 'bn') {
-            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please speak a little more slowly or type your pickup area.');
-          }
-        } catch (error) {
-          if (retryLanguage === 'bn') {
-            if (error instanceof BadRequestException) throw error;
-            console.warn('DRIVE AI Bengali transcription retry failed:', error);
-            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please try again or type your pickup area.');
-          }
-          console.warn('DRIVE AI Arabic transcription retry failed; keeping the automatic transcript:', error);
-        }
+      } else if (likelyBanglaDespiteDevanagari) {
+        throw new BadRequestException('I heard Bangla, but the transcript was not reliable. Please record again with Bangla selected, speak slowly, or type your message.');
+      } else if (hasArabicScript && detectedLanguage !== 'ar' && (!['ur', 'fa'].includes(detectedLanguage) || hasArabicPhraseMarkers)) {
+        detectedLanguage = 'ar';
       }
     }
 
-    const audioDuration = Number(transcription?.transcription_info?.duration);
+    const audioDuration = Number(transcription?.transcription_info?.duration ?? transcription?.durationInSeconds);
     if (Number.isFinite(audioDuration) && audioDuration > 180.5) {
       throw new BadRequestException('Voice messages can be up to 3 minutes long. Please record a shorter message and try again.');
     }
 
     const transcript = transcriptText.slice(0, 3000);
-    if (!transcript) {
-      throw new BadRequestException('I could not detect clear speech. Keep your phone closer, speak naturally, reduce background noise, and try again—or type your message.');
-    }
-
     const messages: AssistantMessageDto[] = [
       ...((dto.messages || []).slice(-11)),
       { role: 'user', content: transcript },
@@ -388,7 +361,7 @@ export class AssistantService {
   async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto', currentLocation?: AssistantCurrentLocationDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
-      throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
+      throw new ServiceUnavailableException('DRIVE AI is not configured on the API yet.');
     }
     if (!messages.length || messages[messages.length - 1].role !== 'user') {
       throw new BadRequestException('Send a new customer message to continue the conversation.');
@@ -397,8 +370,6 @@ export class AssistantService {
     if (totalLength > 12000) {
       throw new BadRequestException('Please shorten the conversation and try again.');
     }
-
-    if (!skipQuota) await this.consumeQuota(token, false);
 
     const latestUserMessage = messages[messages.length - 1].content.trim();
     let locationSourceMessage = latestUserMessage;
@@ -468,7 +439,7 @@ export class AssistantService {
       } else {
         locationContext = 'CURRENT LOCATION REQUEST: The customer asked DRIVE to detect their current location, but the browser has not supplied GPS coordinates. Do not guess or geocode the whole sentence. Do not ask for a full address or landmark. Ask the customer to tap the visible “Use my location” button and allow browser location permission; then continue with their existing destination request.';
       }
-    } else if (this.isLocationStatement(locationSourceMessage)) {
+    } else if (this.isLocationStatement(locationSourceMessage) && !this.hasCompoundRideRequest(latestUserMessage)) {
       try {
         const locations = await this.rides.searchLocations(locationSourceMessage);
         locationSearchHasMatches = locations.length > 0;
@@ -503,6 +474,24 @@ export class AssistantService {
       }
     }
 
+    if (this.isCurrentLocationIntent(latestUserMessage) && !this.hasCompoundRideRequest(latestUserMessage)) {
+      const useBangla = String(replyLanguage || '').toLowerCase() === 'bn' || /[\u0980-\u09FF]/.test(latestUserMessage);
+      if (currentPickup) {
+        const message = useBangla
+          ? 'আপনার বর্তমান GPS লোকেশন pickup হিসেবে সেট করা হয়েছে: ' + currentPickup.label + '। কোথায় যেতে চান? গন্তব্যের নাম লিখুন অথবা ম্যাপ থেকে নির্বাচন করুন।'
+          : 'Your current GPS location is ready as your pickup: ' + currentPickup.label + '. Where would you like to go? Type your destination or choose it on the map.';
+        return { message, pendingAction: null, suggestedMatches: null };
+      }
+      const message = currentLocation && Number(currentLocation.accuracy) > 1000
+        ? (useBangla
+          ? 'আপনার GPS signal এখনো যথেষ্ট নির্ভুল নয়। একটু খোলা জায়গায় গিয়ে আবার Use my location চাপুন, অথবা ম্যাপ থেকে pickup pin নির্বাচন করুন।'
+          : 'Your GPS signal is not accurate enough yet. Move to an open area and tap Use my location again, or select your pickup pin on the map.')
+        : (useBangla
+          ? 'আপনার বর্তমান লোকেশন পাওয়া যায়নি। Use my location চাপুন এবং browser location permission Allow করুন।'
+          : 'I could not receive your current location. Tap Use my location and allow location permission in your browser.');
+      return { message, pendingAction: null, suggestedMatches: null };
+    }
+
     const normalizedReplyLanguage = String(replyLanguage || 'auto').toLowerCase().split('-')[0];
     const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage] || (normalizedReplyLanguage !== 'auto' ? 'the language identified as ' + normalizedReplyLanguage : '');
     const voiceLanguageContext = languageName
@@ -517,6 +506,8 @@ export class AssistantService {
     const toolsForTurn = locationSearchHasMatches
       ? TOOL_DEFINITIONS.filter(tool => tool.function?.name !== 'search_locations')
       : TOOL_DEFINITIONS;
+    if (!skipQuota) await this.consumeQuota(token, false);
+
     let toolCallsUsed = 0;
     let suggestedMatches: any = null;
 
@@ -534,7 +525,7 @@ export class AssistantService {
         });
       } catch (error) {
         console.error('DRIVE AI inference failed:', error);
-        throw new ServiceUnavailableException('DRIVE AI is temporarily unavailable. Please try again.');
+        throw new ServiceUnavailableException(aiProviderUserMessage(error, 'chat'));
       }
 
       const assistantMessage = response?.choices?.[0]?.message;
@@ -1036,10 +1027,17 @@ export class AssistantService {
     };
   }
 
+  private hasCompoundRideRequest(value: string): boolean {
+    const text = String(value || '').trim();
+    if (!text) return false;
+    return /\b(?:go|going|travel|head|take me|drop me|bring me|drive)\s+(?:to|towards|toward|at)\b|\b(?:destination|drop[-\s]?off)\b|\b(?:find|book|request|order)\s+(?:me\s+)?(?:a\s+)?ride\b|\b(?:fare|price|cost)\b/i.test(text)
+      || /(?:যেতে চাই|যাব|যেতে হবে|গন্তব্য|নিয়ে চলো|নিয়ে চলো|রাইড খুঁজে|রাইড চাই|ভাড়া|ভাড়া)/i.test(text);
+  }
+
   private isCurrentLocationIntent(value: string): boolean {
     const text = String(value || '').trim();
     if (!text) return false;
-    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|\bmy\s+(?:current\s+)?location\b|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
+    return /\b(?:detect|find|get|use|share|check)\s+(?:my\s+)?(?:current\s+)?(?:gps|location|position)\b|^\s*(?:please\s+)?(?:my\s+)?(?:current\s+)?(?:gps\s+)?location(?:\s+please)?[.!?]?\s*$|\bwhere\s+am\s+i\b|\bfrom\s+here\b|\bnear\s+me\b|\buse\s+this\s+location\b/i.test(text)
       || /(?:আমার\s*(?:বর্তমান\s*)?(?:লোকেশন|অবস্থান)|লোকেশন\s*ডিটেক্ট|এখান\s*থেকে|আমি\s*এখন\s*কোথায়|আমার\s*জিপিএস)/i.test(text)
       || /\b(?:amar|amr)\s+(?:current\s+)?(?:location|obosthan|gps)\b|\b(?:ekhane|ekhan)\s+theke\b|\bamar\s+location\s+detect\b/i.test(text)
       || /(?:موقعي الحالي|حدد موقعي|مكاني الحالي|من هنا|أين أنا|اين انا)/i.test(text)

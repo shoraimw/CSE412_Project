@@ -23,6 +23,7 @@
     return new Intl.NumberFormat('en-US',{style:'currency',currency:selectedCurrency,maximumFractionDigits:2}).format(amount*rate)+' · '+bdtMoney(amount);
   };
   const setMessage=(text,kind='')=>{message.textContent=text;message.className='form-message '+kind;};
+  let safetySettingsCache=null,safetyTrustedContacts=[],safetyEmergencyContacts=[],previousWomenSafetyValue=false;
   function fareLabel(type){
     const amount=Number(fareQuotes[type]);
     if(!Number.isFinite(amount)||amount<=0)return '—';
@@ -410,6 +411,104 @@
 
   document.querySelectorAll('input[name="vehicleType"]').forEach(input=>input.addEventListener('change',refreshFares));
 
+  function addBookingSafetyRow(contact={}){
+    const container=$('bookingWomenSafetyContactRows');
+    if(container.children.length>=10){
+      $('bookingWomenSafetyDialogMessage').textContent='You can add up to 10 emergency contacts.';
+      $('bookingWomenSafetyDialogMessage').className='message warning';return;
+    }
+    const row=document.createElement('div');row.className='form-grid safety-contact-row';row.style.marginBottom='10px';
+    const makeField=(caption,type,placeholder,value,maxLength)=>{
+      const wrap=document.createElement('div');wrap.className='form-field';
+      const label=document.createElement('label');label.textContent=caption;
+      const input=document.createElement('input');input.type=type;input.placeholder=placeholder;input.maxLength=maxLength;input.value=value||'';
+      if(type==='tel'){input.autocomplete='tel';input.pattern='\\+?[0-9][0-9\\s-]{6,18}';}
+      wrap.append(label,input);row.append(wrap);return input;
+    };
+    row._name=makeField('Contact name','text','Full name',contact.name,80);
+    row._phone=makeField('Mobile number','tel','+8801XXXXXXXXX',contact.phone,20);
+    row._relation=makeField('Relationship (optional)','text','Family, friend…',contact.relation,40);
+    const remove=document.createElement('button');remove.type='button';remove.className='button-mini danger';remove.textContent='Remove contact';
+    remove.addEventListener('click',()=>row.remove());row.append(remove);container.append(row);
+  }
+
+  function closeBookingSafetyDialog(restore=true){
+    const dialog=$('bookingWomenSafetyDialog');
+    if(dialog?.open)dialog.close();
+    if(restore&&$('womenSafety'))$('womenSafety').checked=previousWomenSafetyValue;
+  }
+
+  async function openBookingSafetyDialog(){
+    const settingsWereLoaded=Boolean(safetySettingsCache);
+    if(!safetySettingsCache){
+      try{safetySettingsCache=await driveRequest('/safety/settings');}
+      catch{safetySettingsCache={womenSafetyEnabled:false,preferVerifiedDrivers:true,autoShareLocation:true,trustedContacts:[],emergencyContacts:[]};}
+      safetyTrustedContacts=Array.isArray(safetySettingsCache.trustedContacts)?safetySettingsCache.trustedContacts:[];
+      safetyEmergencyContacts=Array.isArray(safetySettingsCache.emergencyContacts)?safetySettingsCache.emergencyContacts:[];
+    }
+    if(!settingsWereLoaded)previousWomenSafetyValue=Boolean(safetySettingsCache.womenSafetyEnabled);
+    const container=$('bookingWomenSafetyContactRows');container.replaceChildren();
+    if(safetyEmergencyContacts.length)safetyEmergencyContacts.forEach(addBookingSafetyRow);else addBookingSafetyRow();
+    $('bookingWomenSafetyAutoShare').checked=safetySettingsCache.womenSafetyEnabled
+      ?safetySettingsCache.autoShareLocation===true:true;
+    $('bookingWomenSafetyDialogMessage').textContent='Add up to 10 people. Automatic sharing begins when your trip is In Progress.';
+    $('bookingWomenSafetyDialogMessage').className='message';
+    const dialog=$('bookingWomenSafetyDialog');
+    if(typeof dialog.showModal==='function')dialog.showModal();else dialog.setAttribute('open','');
+  }
+
+  $('womenSafety')?.addEventListener('change',async()=>{
+    if(!$('womenSafety').checked)return;
+    previousWomenSafetyValue=Boolean(safetySettingsCache?.womenSafetyEnabled);
+    await openBookingSafetyDialog();
+  });
+  $('addBookingWomenSafetyContact')?.addEventListener('click',()=>addBookingSafetyRow());
+  $('cancelBookingWomenSafety')?.addEventListener('click',()=>closeBookingSafetyDialog(true));
+  $('closeBookingWomenSafetyDialog')?.addEventListener('click',()=>closeBookingSafetyDialog(true));
+  $('bookingWomenSafetyDialog')?.addEventListener('cancel',()=>{if($('womenSafety'))$('womenSafety').checked=previousWomenSafetyValue;});
+  $('bookingWomenSafetyForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();
+    const contacts=[],seen=new Set();
+    for(const row of Array.from($('bookingWomenSafetyContactRows').children)){
+      const name=row._name.value.trim(),phone=row._phone.value.trim(),relation=row._relation.value.trim();
+      if(!name&&!phone&&!relation)continue;
+      if(!name||!phone||!/^\+?[0-9][0-9\s-]{6,18}$/.test(phone)){
+        $('bookingWomenSafetyDialogMessage').textContent='Every contact needs a name and a valid mobile number.';
+        $('bookingWomenSafetyDialogMessage').className='message error';return;
+      }
+      const normalized=phone.replace(/[\s-]/g,'');
+      if(seen.has(normalized)){
+        $('bookingWomenSafetyDialogMessage').textContent='The same mobile number cannot be added more than once.';
+        $('bookingWomenSafetyDialogMessage').className='message error';return;
+      }
+      seen.add(normalized);contacts.push({name,phone,relation});
+    }
+    const button=$('saveBookingWomenSafety');button.disabled=true;
+    try{
+      const autoShare=$('bookingWomenSafetyAutoShare').checked;
+      const saved=await driveRequest('/safety/settings',{method:'PUT',body:JSON.stringify({
+        womenSafetyEnabled:true,autoShareLocation:autoShare,
+        preferVerifiedDrivers:safetySettingsCache?.preferVerifiedDrivers??true,
+        trustedContacts:safetyTrustedContacts,emergencyContacts:contacts
+      })});
+      safetySettingsCache=saved;
+      safetyTrustedContacts=saved.trustedContacts||[];
+      safetyEmergencyContacts=saved.emergencyContacts||[];
+      $('womenSafety').checked=true;
+      $('bookingWomenSafetyDialogMessage').textContent=autoShare
+        ?(contacts.length?'Saved. Your contacts will receive the live-trip link when the driver starts your trip.':'Saved. Add at least one emergency contact to enable automatic sharing.')
+        :'Saved. Automatic live location sharing is off for now.';
+      $('bookingWomenSafetyDialogMessage').className='message success';
+      if($('bookingWomenSafetyDialog').open)$('bookingWomenSafetyDialog').close();
+      setMessage(autoShare
+        ?(contacts.length?'Women Safety is ready. Your contacts will be notified when the trip starts.':'Women Safety is on. Add at least one contact for automatic sharing.')
+        :'Women Safety is on, but automatic location sharing is disabled.','success');
+    }catch(error){
+      $('bookingWomenSafetyDialogMessage').textContent=error.message;
+      $('bookingWomenSafetyDialogMessage').className='message error';
+    }finally{button.disabled=false;}
+  });
+
   $('rideForm')?.addEventListener('submit',async event=>{
     event.preventDefault();
     if(!driveRequireAuth('index.html'))return;
@@ -447,6 +546,9 @@
     $('navLogin').hidden=true;$('navJoin').hidden=true;$('navAccount').hidden=false;
     if(localStorage.getItem(DRIVE_TOKEN_KEY)){
       driveRequest('/safety/settings').then(settings=>{
+        safetySettingsCache=settings;
+        safetyTrustedContacts=Array.isArray(settings.trustedContacts)?settings.trustedContacts:[];
+        safetyEmergencyContacts=Array.isArray(settings.emergencyContacts)?settings.emergencyContacts:[];
         if($('womenSafety'))$('womenSafety').checked=Boolean(settings.womenSafetyEnabled);
       }).catch(()=>{});
     }

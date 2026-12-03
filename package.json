@@ -3,15 +3,14 @@
   "version": "2.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
-  "scripts": {
-    "dev": "wrangler dev",
-    "build": "npm --prefix backend install --no-audit --no-fund && npm --prefix backend run typecheck && npm --prefix backend run build && node scripts/smoke-check.mjs && wrangler deploy --dry-run",
-    "typecheck": "npm --prefix backend run typecheck",
-    "smoke": "node scripts/smoke-check.mjs",
-    "deploy": "wrangler deploy"
+  "engines": {
+    "node": "22.x"
   },
-  "devDependencies": {
-    "wrangler": "^4.45.0"
+  "scripts": {
+    "dev": "npm --prefix backend run start:dev",
+    "build": "npm --prefix backend install --no-audit --no-fund && node scripts/vercel-production-build.mjs",
+    "typecheck": "npm --prefix backend run typecheck",
+    "smoke": "node --check scripts/vercel-production-handler.cjs",
+    "deploy": "vercel --prod"
   }
 }

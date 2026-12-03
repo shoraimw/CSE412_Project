@@ -1,4 +1,16 @@
 (() => {
+  // Accessible show/hide controls for password fields on all authentication screens.
+  document.querySelectorAll('[data-password-toggle]').forEach(toggle => {
+    const input = document.getElementById(toggle.dataset.target);
+    if (!input) return;
+    toggle.addEventListener('click', () => {
+      const showPassword = input.type === 'password';
+      input.type = showPassword ? 'text' : 'password';
+      toggle.setAttribute('aria-pressed', String(showPassword));
+      toggle.setAttribute('aria-label', showPassword ? 'Hide password' : 'Show password');
+      input.focus({ preventScroll: true });
+    });
+  });
   const loginForm = document.getElementById('loginForm');
   const registerForm = document.getElementById('registerForm');
   const message = document.getElementById('authMessage');
@@ -52,51 +64,6 @@
     finally { button.disabled = false; }
   });
 
-  const googleButton=document.getElementById('googleSignInButton');
-  googleButton?.addEventListener('click',async()=>{
-    googleButton.disabled=true;setMessage('Connecting to Google…');
-    try{
-      if(!window.supabase?.createClient)throw new Error('Google sign-in library could not be loaded. Refresh and try again.');
-      const config=await driveRequest('/auth/config');
-      const client=window.supabase.createClient(config.url,config.anonKey,{
-        auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:true,flowType:'pkce'}
-      });
-      const {data,error}=await client.auth.signInWithOAuth({
-        provider:'google',
-        options:{redirectTo:location.origin+'/oauth-callback.html',skipBrowserRedirect:true,queryParams:{access_type:'offline',prompt:'select_account'}}
-      });
-      if(error||!data?.url)throw new Error(error?.message||'Google sign-in could not be started.');
-      location.assign(data.url);
-    }catch(error){setMessage(error.message,'error');googleButton.disabled=false;}
-  });
-
-  const phoneRequest = document.getElementById('phoneOtpRequestForm');
-  const phoneVerify = document.getElementById('phoneOtpVerifyForm');
-  const phoneMessage = document.getElementById('phoneOtpMessage');
-  const phoneStatus = (value,kind='') => { if(phoneMessage){phoneMessage.textContent=value;phoneMessage.className='message '+kind;} };
-  phoneRequest?.addEventListener('submit',async event=>{
-    event.preventDefault();if(!phoneRequest.reportValidity())return;
-    const button=document.getElementById('phoneOtpSend');button.disabled=true;
-    try{
-      const phone=document.getElementById('phoneOtpNumber').value.trim();
-      const result=await driveRequest('/auth/phone-otp',{method:'POST',body:JSON.stringify({phone})});
-      phoneVerify.hidden=false;phoneVerify.dataset.phone=phone;
-      phoneStatus(result.message||'SMS code requested.','success');
-    }catch(error){phoneStatus(error.message,'error');}
-    finally{button.disabled=false;}
-  });
-  phoneVerify?.addEventListener('submit',async event=>{
-    event.preventDefault();if(!phoneVerify.reportValidity())return;
-    const button=document.getElementById('phoneOtpVerify');button.disabled=true;
-    try{
-      const payload=await driveRequest('/auth/verify-phone-otp',{method:'POST',body:JSON.stringify({
-        phone:phoneVerify.dataset.phone,token:document.getElementById('phoneOtpCode').value.trim()
-      })});
-      driveStoreSession(payload);phoneStatus('Phone verified. Opening DRIVE…','success');
-      location.href=destination(payload.user);
-    }catch(error){phoneStatus(error.message,'error');}
-    finally{button.disabled=false;}
-  });
 
   const recoveryForm=document.getElementById('recoveryForm');
   recoveryForm?.addEventListener('submit',async event=>{
