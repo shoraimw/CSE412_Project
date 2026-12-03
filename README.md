@@ -6,7 +6,7 @@ DRIVE is an East West University CSE412 project for ride booking, shared journey
 
 - **Frontend:** HTML, CSS and Vanilla JavaScript in `frontend/`, served as Cloudflare Workers Static Assets.
 - **API:** NestJS 11 + TypeScript in `backend/`, running in the same Cloudflare Worker.
-- **Cloudflare Worker:** `cse412-project` — https://cse412-project.thumbsup0500.workers.dev
+- **Cloudflare Worker:** `cse412-project` — https://drive.thumbsup0500.workers.dev
 - **Worker entrypoint:** `backend/src/worker.ts`
 - **Worker configuration:** `wrangler.jsonc`
 - **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security. DRIVE accepts email/password sessions only; social-provider sessions are rejected.
@@ -33,7 +33,7 @@ See [docs/UI_REBUILD.md](docs/UI_REBUILD.md) for the route map and verification 
 The production application is deployed as one Cloudflare Worker with Workers Static Assets:
 
 - Worker: `cse412-project`
-- Production URL: https://cse412-project.thumbsup0500.workers.dev
+- Production URL: https://drive.thumbsup0500.workers.dev
 - GitHub repository: `shoraimw/CSE412_Project`
 - Production branch: `main`
 - Worker entrypoint: `backend/src/worker.ts`

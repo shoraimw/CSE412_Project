@@ -43,8 +43,8 @@
   "previews": {},
   "vars": {
     "SUPABASE_URL": "https://aidltndgiavleorkbniw.supabase.co",
-    "DRIVE_PUBLIC_URL": "https://cse412-project.thumbsup0500.workers.dev",
-    "CORS_ORIGIN": "https://cse412-project.thumbsup0500.workers.dev",
+    "DRIVE_PUBLIC_URL": "https://drive.thumbsup0500.workers.dev",
+    "CORS_ORIGIN": "https://cse412-project.thumbsup0500.workers.dev,https://drive.thumbsup0500.workers.dev",
     "SSLCOMMERZ_MODE": "sandbox"
   },
   "workers_dev": true
