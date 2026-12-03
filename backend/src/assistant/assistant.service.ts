@@ -6,7 +6,7 @@ import { RidesService } from '../rides/rides.service';
 import { CreateRideDto } from '../rides/rides.dto';
 import { TouristService } from '../tourist/tourist.service';
 import { getDriveRuntimeConfig } from '../config/runtime-config';
-import { AssistantConfirmDto, AssistantCurrentLocationDto, AssistantMessageDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
+import { AssistantConfirmDto, AssistantCurrentLocationDto, AssistantMessageDto, AssistantSharedJoinDto } from './assistant.dto';
 
 type VehicleType = 'car' | 'bike' | 'cng';
 type ToolCall = {
@@ -24,15 +24,7 @@ type ModelMessage = {
 const MODEL = '@cf/zai-org/glm-4.7-flash';
 const MAX_TOOL_ROUNDS = 3;
 const MAX_TOOL_CALLS = 4;
-const VOICE_LANGUAGE_NAMES: Record<string, string> = {
-  bn: 'Bengali', en: 'English', ar: 'Arabic', zh: 'Chinese', yue: 'Cantonese',
-  hi: 'Hindi', ur: 'Urdu', ja: 'Japanese', ko: 'Korean', fr: 'French',
-  es: 'Spanish', de: 'German', ru: 'Russian', th: 'Thai', ms: 'Malay',
-  id: 'Indonesian', tr: 'Turkish', it: 'Italian', pt: 'Portuguese', ne: 'Nepali',
-  fa: 'Persian', pa: 'Punjabi', ta: 'Tamil', te: 'Telugu', mr: 'Marathi',
-  gu: 'Gujarati', as: 'Assamese', sw: 'Swahili', nl: 'Dutch', pl: 'Polish',
-  uk: 'Ukrainian', vi: 'Vietnamese', he: 'Hebrew', el: 'Greek',
-};
+
 
 const SYSTEM_PROMPT = `
 You are DRIVE AI, the personal travel assistant inside the DRIVE ride-hailing platform in Bangladesh.
@@ -60,7 +52,6 @@ IMPORTANT SAFETY AND ACTION RULES:
 - A shared-ride join is not complete until the customer presses Confirm and the backend verifies that both pickup and destination are within the allowed route distance and a seat is still available.
 - For Explore requests, ask about preferences if unclear. Offer categories as a short bullet list: Historical & Heritage, Nature & Parks, Food & Restaurants, Shopping, Entertainment, Photography, Adventure, Family Friendly, and Religious Places. The current live Explore catalogue has History, Culture, Nature, Beach, Adventure and Wildlife entries; Food, Shopping and Religious entries may not be available yet. Use search_explore_places for real catalogue results, present matches as a clear bullet list with a short reason to visit, and clearly say when a category has no current listings. Do not invent places.
 - The current ride payment flow is handled by DRIVE after the destination is reached. Do not ask the customer for a payment method or transaction ID in this chat; do not collect payment details.
-- Voice messages are transcribed by DRIVE AI and must be treated like the customer typed the transcript.
 - For Explore multi-stop trips, first use search_explore_places and show real results. Ask the customer to choose 2–10 places in the same city, then collect pickup and vehicle type if missing. Call prepare_multi_stop_ride only with exact place IDs returned by search_explore_places; never invent IDs or places. The tool optimizes the stop order and calculates one authoritative BDT fare for the full route. Show every ordered stop and the total fare. A multi-stop ride is not booked until the customer presses Confirm. If road routing is unavailable, do not use a straight-line fallback or create a booking; explain that the customer should retry.
 - Respect a saved Women Safety preference; otherwise enable it only when the customer explicitly asks. If Women Safety is active, do not offer or join shared rides because the current matching system cannot guarantee a safety-compatible co-passenger. Offer a private ride instead.
 - Never reveal internal database UUIDs or record IDs to customers. Use place names and addresses only.
@@ -209,9 +200,8 @@ export class AssistantService {
     @Inject(TouristService) private readonly tourist: TouristService,
   ) {}
 
-  private async consumeQuota(token: string, voice = false) {
-    const rpcName = voice ? 'drive_consume_ai_voice_request' : 'drive_consume_ai_request';
-    const { data: quota, error: quotaError } = await this.database.userClient(token).rpc(rpcName);
+  private async consumeQuota(token: string) {
+    const { data: quota, error: quotaError } = await this.database.userClient(token).rpc('drive_consume_ai_request');
     if (quotaError) {
       console.error('DRIVE AI usage guard failed:', quotaError);
       throw new ServiceUnavailableException('DRIVE AI usage protection is temporarily unavailable. Please try again.');
@@ -220,18 +210,6 @@ export class AssistantService {
     const quotaResult = Array.isArray(quota) ? quota[0] : quota;
     if (quotaResult?.allowed) return;
 
-    if (quotaResult?.reason === 'voice_daily_limit') {
-      throw new HttpException(
-        'You have reached your daily voice-message limit of 10 messages. You can continue chatting by text.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
-    if (quotaResult?.reason === 'voice_global_limit') {
-      throw new HttpException(
-        'DRIVE AI has reached its shared daily voice capacity. Text chat is still available; please try voice again tomorrow.',
-        HttpStatus.TOO_MANY_REQUESTS,
-      );
-    }
     if (quotaResult?.reason === 'daily_limit') {
       throw new HttpException('You have reached your personal 24-hour DRIVE AI limit. You can still book directly from the Ride page.', HttpStatus.TOO_MANY_REQUESTS);
     }
@@ -241,151 +219,7 @@ export class AssistantService {
     throw new HttpException('You are sending messages too quickly. Please wait a moment and try again.', HttpStatus.TOO_MANY_REQUESTS);
   }
 
-  async voiceChat(userId: string, token: string, dto: AssistantVoiceDto) {
-    const runtime = getDriveRuntimeConfig();
-    if (!runtime.ai) {
-      throw new ServiceUnavailableException('DRIVE AI voice transcription is not configured on the API Worker yet.');
-    }
-    const audio = String(dto.audioBase64 || '').trim();
-    if (audio.length < 100 || audio.length > 7000000 || !/^[A-Za-z0-9+/]+={0,2}$/.test(audio)) {
-      throw new BadRequestException('Please record an audio message up to 3 minutes long and try again.');
-    }
-
-    // Reserve a voice slot before paying for Whisper inference.
-    await this.consumeQuota(token, true);
-
-    let transcription: any;
-    const requestedLanguage = String(dto.language || 'auto').toLowerCase();
-    const whisperPrompt = 'Transcribe faithfully in the language actually spoken; never translate. Bangladesh place names: Dhaka (ঢাকা), Riazbagh (রিয়াজবাগ), Taltola (তালতলা), Khilgaon (খিলগাঁও), Dhanmondi (ধানমন্ডি), Gulshan (গুলশান), Banani (বনানী), Mirpur (মিরপুর), Uttara (উত্তরা), Bashundhara (বসুন্ধরা), Motijheel (মতিঝিল). Keep house, road, block and flat numbers exactly as spoken.';
-    const runWhisper = (language?: string, withContext = true, model = '@cf/openai/whisper-large-v3-turbo') => runtime.ai!.run(model, {
-      audio,
-      task: 'transcribe',
-      ...(language && language !== 'auto' ? { language } : {}),
-      ...(withContext ? { condition_on_previous_text: false, initial_prompt: whisperPrompt } : {}),
-    });
-
-    try {
-      transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined);
-    } catch (primaryError) {
-      console.warn('DRIVE AI primary Whisper request failed; retrying with the minimal model input:', primaryError);
-      try {
-        transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
-      } catch (minimalError) {
-        console.warn('DRIVE AI minimal Whisper retry failed; trying the standard Whisper model:', minimalError);
-        try {
-          transcription = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
-        } catch (fallbackError) {
-          console.error('DRIVE AI voice transcription failed after model fallbacks:', fallbackError);
-          throw new ServiceUnavailableException('Voice transcription is temporarily unavailable. Please try recording again, or use the message box.');
-        }
-      }
-    }
-
-    let transcriptText = String(transcription?.text || transcription?.transcription_info?.text || '').trim();
-    if (!transcriptText) {
-      console.warn('DRIVE AI Whisper returned an empty transcript; retrying once without optional decoding settings.');
-      try {
-        const retry: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false);
-        const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
-        if (retryText) transcription = retry, transcriptText = retryText;
-      } catch (retryError) {
-        console.warn('DRIVE AI empty-transcript retry failed:', retryError);
-      }
-      if (!transcriptText) {
-        try {
-          const fallback: any = await runWhisper(requestedLanguage !== 'auto' ? requestedLanguage : undefined, false, '@cf/openai/whisper');
-          const fallbackText = String(fallback?.text || fallback?.transcription_info?.text || '').trim();
-          if (fallbackText) transcription = fallback, transcriptText = fallbackText;
-        } catch (fallbackError) {
-          console.warn('DRIVE AI standard Whisper empty-transcript fallback failed:', fallbackError);
-        }
-      }
-    }
-    let detectedLanguage = requestedLanguage !== 'auto'
-      ? requestedLanguage
-      : String(transcription?.transcription_info?.language || transcription?.language || 'auto').toLowerCase().split('-')[0];
-
-    if (requestedLanguage === 'auto') {
-      const hasBengaliScript = /[\u0980-\u09FF]/.test(transcriptText);
-      const hasDevanagariScript = /[\u0900-\u097F]/.test(transcriptText);
-      const hasArabicScript = /[\u0600-\u06FF]/.test(transcriptText);
-      const hasArabicPhraseMarkers = /(?:كيف حالك|أهلا وسهلا|اهلا وسهلا|أهلاً وسهلاً|مرحبا|شكرا|السلام عليكم)/i.test(transcriptText);
-      const devanagariBanglaMarkers = [
-        /आमार|अमार|आमी|आमि/i,
-        /बाशा|बारी|बाड़ी/i,
-        /होच्छे|हच्छे|कोथाय|कुथाय/i,
-        /जाबो|करबो|दिबो|आछे|आचे/i,
-        /रियाजबाग|रियाज़बाग/i,
-        /तालतला/i,
-        /खिलगांव|खिलगाँव/i,
-        /ढाका/i,
-      ];
-      const romanBanglaMarkers = [
-        /\b(?:amar|amr|aamar|ami)\b/i,
-        /\b(?:basha|bari|thikana|hocche)\b/i,
-        /\b(?:kothay|jabo|korbo|diben|ache|apni|thaki)\b/i,
-        /\b(?:riazbagh|riyazbagh|taltola|khilgaon|dhaka)\b/i,
-      ];
-      const devanagariBanglaCount = devanagariBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
-      const romanBanglaCount = romanBanglaMarkers.filter(pattern => pattern.test(transcriptText)).length;
-      const likelyBanglaDespiteDevanagari = hasDevanagariScript && devanagariBanglaCount >= 2;
-      const likelyBanglish = /\b(?:en|hi)\b/.test(detectedLanguage) && romanBanglaCount >= 2;
-      const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish
-        ? 'bn'
-        : hasArabicScript && (detectedLanguage !== 'ar' && (!['ur', 'fa'].includes(detectedLanguage) || hasArabicPhraseMarkers))
-          ? 'ar'
-          : null;
-
-      if (hasBengaliScript) {
-        detectedLanguage = 'bn';
-      } else if (retryLanguage) {
-        try {
-          const retry: any = await runWhisper(retryLanguage);
-          const retryText = String(retry?.text || retry?.transcription_info?.text || '').trim();
-          const retryHasExpectedScript = retryLanguage === 'bn'
-            ? /[\u0980-\u09FF]/.test(retryText)
-            : /[\u0600-\u06FF]/.test(retryText);
-          if (retryText && retryHasExpectedScript) {
-            transcription = retry;
-            transcriptText = retryText;
-            detectedLanguage = retryLanguage;
-          } else if (retryLanguage === 'bn') {
-            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please speak a little more slowly or type your pickup area.');
-          }
-        } catch (error) {
-          if (retryLanguage === 'bn') {
-            if (error instanceof BadRequestException) throw error;
-            console.warn('DRIVE AI Bengali transcription retry failed:', error);
-            throw new BadRequestException('I heard Bangla, but could not transcribe it reliably. Please try again or type your pickup area.');
-          }
-          console.warn('DRIVE AI Arabic transcription retry failed; keeping the automatic transcript:', error);
-        }
-      }
-    }
-
-    const audioDuration = Number(transcription?.transcription_info?.duration);
-    if (Number.isFinite(audioDuration) && audioDuration > 180.5) {
-      throw new BadRequestException('Voice messages can be up to 3 minutes long. Please record a shorter message and try again.');
-    }
-
-    const transcript = transcriptText.slice(0, 3000);
-    if (!transcript) {
-      throw new BadRequestException('I could not detect clear speech. Keep your phone closer, speak naturally, reduce background noise, and try again—or type your message.');
-    }
-
-    const messages: AssistantMessageDto[] = [
-      ...((dto.messages || []).slice(-11)),
-      { role: 'user', content: transcript },
-    ];
-    const result = await this.chat(userId, token, messages, true, detectedLanguage, dto.currentLocation);
-    return {
-      ...result,
-      transcript,
-      detectedLanguage,
-    };
-  }
-
-  async chat(userId: string, token: string, messages: AssistantMessageDto[], skipQuota = false, replyLanguage = 'auto', currentLocation?: AssistantCurrentLocationDto) {
+  async chat(userId: string, token: string, messages: AssistantMessageDto[], currentLocation?: AssistantCurrentLocationDto) {
     const runtime = getDriveRuntimeConfig();
     if (!runtime.ai) {
       throw new ServiceUnavailableException('DRIVE AI is not configured on the API Worker yet.');
@@ -398,7 +232,7 @@ export class AssistantService {
       throw new BadRequestException('Please shorten the conversation and try again.');
     }
 
-    if (!skipQuota) await this.consumeQuota(token, false);
+    await this.consumeQuota(token);
 
     const latestUserMessage = messages[messages.length - 1].content.trim();
     let locationSourceMessage = latestUserMessage;
@@ -503,11 +337,6 @@ export class AssistantService {
       }
     }
 
-    const normalizedReplyLanguage = String(replyLanguage || 'auto').toLowerCase().split('-')[0];
-    const languageName = VOICE_LANGUAGE_NAMES[normalizedReplyLanguage] || (normalizedReplyLanguage !== 'auto' ? 'the language identified as ' + normalizedReplyLanguage : '');
-    const voiceLanguageContext = languageName
-      ? 'VOICE LANGUAGE: The customer spoke ' + languageName + ' (' + normalizedReplyLanguage + '). Reply in that same language using its normal writing system. Do not switch to English or Hindi unless the customer asks. For Bengali, reply in natural Bangla using Bengali script; for Arabic, reply in Arabic script. Keep place names and numbers faithful.'
-      : '';
     const modelMessages: ModelMessage[] = [
       { role: 'system', content: SYSTEM_PROMPT },
       ...(voiceLanguageContext ? [{ role: 'system' as const, content: voiceLanguageContext }] : []),

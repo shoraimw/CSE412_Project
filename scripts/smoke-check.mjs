@@ -338,14 +338,13 @@ else{
   }
 }
 const assistantDtoPath=path.join(root,'backend','src','assistant','assistant.dto.ts');
-if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('@MaxLength(7000000)'))failures.push('DRIVE AI voice DTO must accept bounded three-minute audio payloads.');
+if(!existsSync(assistantDtoPath)||readFileSync(assistantDtoPath,'utf8').includes('AssistantVoiceDto')||readFileSync(assistantDtoPath,'utf8').includes('audioBase64'))failures.push('Text-only DRIVE AI must not expose an audio DTO.');
 if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('class AssistantCurrentLocationDto'))failures.push('DRIVE AI must validate browser GPS coordinates before using them.');
-if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('currentLocation?: AssistantCurrentLocationDto'))failures.push('DRIVE AI chat and voice requests must accept optional browser GPS metadata.');
-if(!existsSync(assistantServicePath)||!readFileSync(assistantServicePath,'utf8').includes('audio.length > 7000000'))failures.push('DRIVE AI voice service must validate the expanded audio payload limit.');
+if(!existsSync(assistantDtoPath)||!readFileSync(assistantDtoPath,'utf8').includes('currentLocation?: AssistantCurrentLocationDto'))failures.push('DRIVE AI chat must accept optional browser GPS metadata.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@UseGuards(AuthGuard)"))failures.push('DRIVE AI endpoints must require an authenticated customer session.');
 if(!existsSync(assistantControllerPath)||!['passenger','driver','vehicle_owner'].every(role=>readFileSync(assistantControllerPath,'utf8').includes("'"+role+"'")))failures.push('DRIVE AI must allow Passenger, Driver and Vehicle Owner accounts.');
 if(existsSync(assistantControllerPath)&&readFileSync(assistantControllerPath,'utf8').includes("request.user.role !== 'passenger'"))failures.push('DRIVE AI must not restrict the assistant to Passenger-only accounts.');
-if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes("@Post('voice')"))failures.push('DRIVE AI must expose the authenticated multilingual voice endpoint.');
+if(!existsSync(assistantControllerPath)||readFileSync(assistantControllerPath,'utf8').includes("@Post('voice')"))failures.push('Text-only DRIVE AI must not expose the voice endpoint.');
 if(!existsSync(assistantControllerPath)||!readFileSync(assistantControllerPath,'utf8').includes('dto.currentLocation'))failures.push('DRIVE AI chat controller must forward browser GPS metadata to the assistant service.');
 if(!existsSync(assistantModulePath)||!readFileSync(assistantModulePath,'utf8').includes('RidesModule, TouristModule'))failures.push('DRIVE AI must reuse the existing ride and Explore modules.');
 if(!existsSync(runtimeConfigPath)||!readFileSync(runtimeConfigPath,'utf8').includes('ai?: DriveAiBinding'))failures.push('Runtime config must expose the Cloudflare Workers AI binding.');
@@ -353,18 +352,6 @@ if(!existsSync(workerPath)||!readFileSync(workerPath,'utf8').includes('ai: bindi
 if(existsSync(assistantServicePath)){
   const aiService=readFileSync(assistantServicePath,'utf8');
   for(const token of [
-    "drive_consume_ai_voice_request",
-    "await this.consumeQuota(token, true)",
-    "this.chat(userId, token, messages, true, detectedLanguage, dto.currentLocation)",
-    "audioDuration > 180.5",
-    "devanagariBanglaMarkers",
-    "romanBanglaMarkers",
-    "likelyBanglaDespiteDevanagari",
-    "likelyBanglish",
-    "hasArabicPhraseMarkers",
-    "condition_on_previous_text: false",
-    "DRIVE AI primary Whisper request failed; retrying with the minimal model input",
-    "@cf/openai/whisper",
     "isCurrentLocationIntent",
     "CURRENT GPS RULE",
     "BROWSER GPS PIN",
@@ -372,11 +359,6 @@ if(existsSync(assistantServicePath)){
     "currentLocationRequested",
     "pickupLat: currentPickup.lat",
     "Current GPS is not available or is too imprecise. Do not geocode or invent a pickup.",
-    "retryLanguage",
-    "if (retryText && retryHasExpectedScript)",
-    "VOICE_LANGUAGE_NAMES",
-    "VOICE LANGUAGE: The customer spoke ",
-    "const retryLanguage = likelyBanglaDespiteDevanagari || likelyBanglish",
     "chat_template_kwargs: { enable_thinking: false, clear_thinking: true }",
     "name: 'search_locations'",
     "await this.rides.searchLocations(locationSourceMessage)",
@@ -389,7 +371,7 @@ if(existsSync(assistantServicePath)){
     "pickupLat: lat",
     "destinationLat: lat"
   ]){
-    if(!aiService.includes(token))failures.push('DRIVE AI voice/language/location workflow is missing '+token+'.');
+    if(!aiService.includes(token))failures.push('DRIVE AI location workflow is missing '+token+'.');
   }
   for(const token of ["@cf/zai-org/glm-4.7-flash","estimate_ride","find_shared_ride_matches","search_explore_places","prepare_ride_confirmation","prepareSharedJoin","drive_consume_ai_request","drive_join_shared_ride_with_route","this.rides.create(userId, token, confirmedRide, freshQuote)"]){
     if(!aiService.includes(token))failures.push('DRIVE AI service is missing '+token+'.');
@@ -398,7 +380,6 @@ if(existsSync(assistantServicePath)){
   if(!aiService.includes("required: ['pickupAddress', 'destinationAddress', 'vehicleType']"))failures.push('AI booking must default to a private one-seat ride instead of asking unnecessary safety/sharing questions.');
   if(!aiService.includes('applySavedSafetyPreference')||!aiService.includes('Shared rides are unavailable while your Women Safety preference is enabled'))failures.push('DRIVE AI must respect saved Women Safety settings and prevent unsafe shared-ride matching.');
   if(!aiService.includes('quoteChanged')||!aiService.includes('this.rides.create(userId, token, confirmedRide, freshQuote)'))failures.push('AI ride booking must require renewed confirmation if the live fare or route changes.');
-  if(!aiService.includes('@cf/openai/whisper-large-v3-turbo')||!aiService.includes('async voiceChat('))failures.push('DRIVE AI must transcribe multilingual voice messages with Whisper.');
   for(const token of ['prepare_multi_stop_ride','create_multi_stop_ride','estimateMultiStop','saveOptimizedPlan']){
     if(!aiService.includes(token))failures.push('DRIVE AI multi-stop Explore is missing '+token+'.');
   }
@@ -410,12 +391,15 @@ if(existsSync(assistantScriptPath)){
   for(const token of ["driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'","quote: pendingAction.quote","result.quoteChanged","Confirm ride request","Confirm shared ride"]){
     if(!assistantScript.includes(token))failures.push('DRIVE AI UI is missing '+token+'.');
   }
-  for(const token of ["driveRequest('/assistant/voice'","MediaRecorder","speechSynthesis","showSignInPrompt","audioBitsPerSecond: 48000","mediaRecorder.start(1000)","requestBrowserLocation","freshCurrentLocation","isCurrentLocationIntent","driveRequest('/assistant/chat'","replyLanguage: result.detectedLanguage || 'auto'","setTimeout(stopVoiceRecording, 180000)","5 * 1024 * 1024"]){
-    if(!assistantScript.includes(token))failures.push('DRIVE AI voice and account handling is missing '+token+'.');
+  for(const token of ["assistantMic","assistantVoiceLanguage","assistantVoiceStop","MediaRecorder","speechSynthesis","/assistant/voice","audioBase64","recordVoice"]){
+    if(assistantScript.includes(token))failures.push('Text-only DRIVE AI client must not contain '+token+'.');
+  }
+  for(const token of ["requestBrowserLocation","freshCurrentLocation","isCurrentLocationIntent","driveRequest('/assistant/chat'","driveRequest('/assistant/confirm'"]){
+    if(!assistantScript.includes(token))failures.push('DRIVE AI text/GPS workflow is missing '+token+'.');
   }
 }
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantForm"'))failures.push('DRIVE AI page must expose the text chat composer.');
-if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantMic"')||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceLanguage"'))failures.push('DRIVE AI must expose a voice recorder and language selector.');
+if(!existsSync(assistantPagePath)||readFileSync(assistantPagePath,'utf8').includes('id="assistantMic"')||readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceLanguage"'))failures.push('DRIVE AI page must remain text-only without microphone or voice language controls.');
 if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantUseLocation"'))failures.push('DRIVE AI must expose a one-tap browser GPS pickup control.');
 if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('action.quote?.pickupLabel'))failures.push('Ride confirmation must show the geocoded pickup and destination labels.');
 if(!existsSync(bookingPagePath)||readFileSync(bookingPagePath,'utf8').includes('href="assistant.html"'))failures.push('The dedicated DRIVE AI navigation link must be removed from the homepage.');
@@ -423,22 +407,20 @@ const workerRuntimePath=path.join(root,'backend','src','worker.ts');
 if(!existsSync(workerRuntimePath))failures.push('Cloudflare Worker runtime is missing.');
 else{
   const workerRuntime=readFileSync(workerRuntimePath,'utf8');
-  if(!workerRuntime.includes("microphone=(self)"))failures.push('DRIVE AI voice must be allowed by the microphone Permissions-Policy.');
+  if(!workerRuntime.includes("microphone=()"))failures.push('Text-only DRIVE AI must not request microphone permission.');
   if(!workerRuntime.includes("express.json({ limit: '8mb' })"))failures.push('Worker JSON body limit must allow three-minute base64 voice recordings.');
   if(!workerRuntime.includes("bodyParser: false"))failures.push('Worker must disable the default small body parser before installing the bounded parser.');
 }
 const aiWidgetScriptPath=path.join(frontend,'js','drive-ai-widget.js');
 const aiWidgetCssPath=path.join(frontend,'css','drive-ai-widget.css');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Need help?'))failures.push('The floating DRIVE AI robot launcher is missing.');
-if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('drive-ai-widget-close'))failures.push('The floating assistant must stop voice capture when the panel closes.');
+if(!existsSync(aiWidgetScriptPath)||readFileSync(aiWidgetScriptPath,'utf8').includes('assistantMic')||readFileSync(aiWidgetScriptPath,'utf8').includes('assistantVoiceLanguage'))failures.push('Floating DRIVE AI must remain text-only.');
 if(!existsSync(aiWidgetCssPath)||!readFileSync(aiWidgetCssPath,'utf8').includes('.drive-ai-robot'))failures.push('The floating DRIVE AI robot styling is missing.');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('Multi-stop'))failures.push('The floating DRIVE AI widget must offer multi-stop Explore.');
-if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('assistantVoiceStop'))failures.push('The floating DRIVE AI widget must expose a voice-mode stop control.');
+if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('assistant-location-controls'))failures.push('Floating DRIVE AI must expose the GPS location shortcut.');
 if(!existsSync(aiWidgetScriptPath)||!readFileSync(aiWidgetScriptPath,'utf8').includes('assistantUseLocation'))failures.push('The floating DRIVE AI widget must expose a one-tap GPS pickup control.');
-if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('id="assistantVoiceStop"'))failures.push('The dedicated DRIVE AI page must expose a voice-mode stop control.');
-if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('voiceModeEnabled'))failures.push('DRIVE AI must support hands-free voice turns.');
+if(!existsSync(assistantPagePath)||!readFileSync(assistantPagePath,'utf8').includes('assistant-location-controls'))failures.push('The dedicated DRIVE AI page must expose the GPS location shortcut.');
 if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('create_multi_stop_ride'))failures.push('DRIVE AI chat must render and confirm multi-stop bookings.');
-if(!existsSync(assistantScriptPath)||!readFileSync(assistantScriptPath,'utf8').includes('discardVoiceRecording'))failures.push('DRIVE AI must discard active microphone capture when its widget closes.');
 
 if(!existsSync(bookingPagePath)||!readFileSync(bookingPagePath,'utf8').includes('js/drive-ai-widget.js'))failures.push('The homepage must load the floating DRIVE AI widget.');
 const driveAiWidgetPages=['index.html','dashboard.html','driver.html','owner.html','vehicles.html','explore.html','profile.html','notifications.html','login.html','register.html','forgot-password.html','reset-password.html','shared-trip.html','payment-result.html'];
@@ -484,14 +466,6 @@ else{
   const aiThreeMinuteQuotaMigration=readFileSync(aiThreeMinuteQuotaMigrationPath,'utf8');
   for(const token of ["'passenger', 'driver', 'vehicle_owner'","drive-ai-global-24h","globalDailyLimit", "200"]){
     if(!aiThreeMinuteQuotaMigration.includes(token))failures.push('DRIVE AI multi-role quota migration is missing '+token+'.');
-  }
-}
-const aiVoiceBudgetMigrationPath=path.join(root,'supabase','migrations','20261129203000_drive_ai_voice_budget_guard.sql');
-if(!existsSync(aiVoiceBudgetMigrationPath))failures.push('Missing separate daily voice budget migration.');
-else{
-  const aiVoiceBudgetMigration=readFileSync(aiVoiceBudgetMigrationPath,'utf8');
-  for(const token of ['is_voice','drive_consume_ai_voice_request','voice_daily_limit','voice_global_limit','voiceDailyLimit','globalVoiceDailyLimit']){
-    if(!aiVoiceBudgetMigration.includes(token))failures.push('DRIVE AI voice budget migration is missing '+token+'.');
   }
 }
 const aiGlobalQuotaMigrationPath=path.join(root,'supabase','migrations','20261129174000_drive_ai_global_quota_guard.sql');

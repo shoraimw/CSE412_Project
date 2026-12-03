@@ -24,7 +24,7 @@ function addSecurityHeaders(response: Response): Response {
   headers.set('X-DNS-Prefetch-Control', 'off');
   headers.set('X-Frame-Options', 'DENY');
   headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
-  headers.set('Permissions-Policy', 'geolocation=(self), notifications=(self), camera=(), microphone=(self)');
+  headers.set('Permissions-Policy', 'geolocation=(self), notifications=(self), camera=(), microphone=()');
   headers.set('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
   headers.set('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
   return new Response(response.body, {
@@ -55,8 +55,7 @@ async function createHandler(bindings: Env) {
   });
 
   const app = await NestFactory.create(AppModule, { bodyParser: false });
-  // Voice recordings are base64-encoded JSON. Keep a bounded 8 MB parser limit
-  // for 3-minute, low-bitrate voice messages plus recent chat context.
+  // Keep a bounded JSON parser limit for normal DRIVE API payloads and uploads.
   app.use(express.json({ limit: '8mb' }));
   app.use(express.urlencoded({ extended: true, limit: '8mb' }));
   app.setGlobalPrefix('api');

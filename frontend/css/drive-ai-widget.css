@@ -28,17 +28,10 @@
 .drive-ai-panel .assistant-quick-prompts{flex:none;flex-wrap:nowrap;overflow-x:auto;padding:10px 12px 3px;scrollbar-width:none}
 .drive-ai-panel .assistant-quick-prompts::-webkit-scrollbar{display:none}
 .drive-ai-panel .assistant-quick-prompts button{flex:none;padding:7px 10px;font-size:10px}
-.drive-ai-panel .assistant-voice-controls{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 12px 0}
-.drive-ai-panel .assistant-voice-controls label{display:flex;align-items:center;gap:6px;min-width:0;color:#777;font-size:10px}
-.drive-ai-panel .assistant-voice-controls select{max-width:165px;min-width:0;padding:6px 24px 6px 8px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;color:#333;font:inherit;font-size:10px}
-.drive-ai-panel .assistant-voice-hint{color:#999;font-size:9px;text-align:right}
 .drive-ai-panel .assistant-composer{flex:none;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;padding:10px 12px 8px}
 .drive-ai-panel .assistant-composer textarea{min-height:44px;max-height:110px;padding:11px 12px;font-size:12px}
 .drive-ai-panel .assistant-composer-actions{display:flex;align-items:stretch;gap:6px}
 .drive-ai-panel .assistant-composer-actions button{min-width:42px;min-height:44px;justify-content:center;padding:0 11px;border-radius:11px}
-.drive-ai-panel #assistantMic{width:44px;padding:0;border:1px solid #e4e4e4;background:#fff;color:#222;font-size:17px}
-.drive-ai-panel #assistantMic.recording{border-color:#d94848;background:#fff0f0;color:#b42323;animation:driveAiPulse 1.1s infinite}
-.drive-ai-panel #assistantMic:disabled{opacity:.45}
 .drive-ai-panel .assistant-input-note{flex:none;padding:0 14px 12px;font-size:9px}
 .drive-ai-panel .assistant-action-card{margin:0 12px 12px;padding:12px}
 .drive-ai-panel .assistant-action-heading h2{font-size:15px}
@@ -46,14 +39,11 @@
 .drive-ai-panel .assistant-action-note{font-size:9px}
 .drive-ai-panel .assistant-action-buttons .button{min-height:36px}
 .drive-ai-panel .assistant-match-list{max-height:210px;overflow:auto}
-.drive-ai-panel .assistant-speak-button{display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:4px 7px;border:1px solid #e4e4e4;border-radius:7px;background:#fff;color:#666;font:inherit;font-size:9px;cursor:pointer}
-.drive-ai-panel .assistant-message.user .assistant-speak-button{display:none}
 .drive-ai-close{display:grid;place-items:center;width:31px;height:31px;border:1px solid #e7e7e7;border-radius:9px;background:#fff;color:#444;font-size:18px;cursor:pointer}
 .drive-ai-new-chat{padding:7px 9px!important;min-height:31px!important;font-size:10px!important}
 .drive-ai-panel .assistant-chat-header-actions{display:flex;align-items:center;gap:6px}
 @keyframes driveAiFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-4px)}}
 @keyframes driveAiPanelIn{from{opacity:0;transform:translateY(8px) scale(.98)}to{opacity:1;transform:translateY(0) scale(1)}}
-@keyframes driveAiPulse{0%,100%{box-shadow:0 0 0 0 #d9484833}50%{box-shadow:0 0 0 5px #d9484800}}
 @media(max-width:640px){
  .drive-ai-widget{right:12px;bottom:calc(14px + env(safe-area-inset-bottom))}
  .drive-ai-launcher{gap:7px;padding:6px 10px 6px 6px}
@@ -62,34 +52,30 @@
  .drive-ai-sign strong{font-size:10px}
  .drive-ai-sign small{font-size:8px}
  .drive-ai-panel{position:fixed;right:10px;bottom:calc(78px + env(safe-area-inset-bottom));width:calc(100vw - 20px);height:min(76dvh,680px);min-height:380px;border-radius:17px}
- .drive-ai-panel .assistant-voice-hint{display:none}
-}
+ }
 @media(prefers-reduced-motion:reduce){
  .drive-ai-robot,.drive-ai-panel,.drive-ai-launcher{animation:none;transition:none}
 }
 
-/* Shared voice controls also style the optional full-page assistant fallback. */
-.assistant-voice-controls{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 17px 0}
-.assistant-voice-controls label{display:flex;align-items:center;gap:7px;color:#777;font-size:11px}
-.assistant-voice-controls select{max-width:190px;padding:7px 26px 7px 9px;border:1px solid #e5e5e5;border-radius:8px;background:#fff;color:#333;font:inherit;font-size:11px}
-.assistant-voice-hint{color:#999;font-size:10px}
+/* Location shortcut shared by the floating and full-page text assistant. */
+.drive-ai-panel .assistant-location-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:9px 12px 0}
+.assistant-location-controls{display:flex;align-items:center;justify-content:flex-start;gap:8px;padding:9px 17px 0}
+.assistant-location-controls #assistantUseLocation{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
+.assistant-location-controls #assistantUseLocation.location-ready{border-color:#b8d8c3;background:#f0f8f2;color:#176a37}
+.assistant-location-controls #assistantUseLocation:disabled{opacity:.6;cursor:wait}
+@media(max-width:640px){.assistant-location-controls{padding-left:12px;padding-right:12px}}
+
 .assistant-composer-actions{display:flex;align-items:stretch;gap:7px}
 .assistant-composer-actions button{min-width:44px;min-height:46px;justify-content:center;padding:0 12px;border:1px solid #e4e4e4;border-radius:11px;background:#fff;color:#222;font-size:17px;cursor:pointer}
 .assistant-composer-actions button:disabled{opacity:.45;cursor:not-allowed}
 .assistant-composer-actions .button{border-color:#111;background:#111;color:#fff;font-size:12px}
-.assistant-speak-button{display:inline-flex;align-items:center;gap:4px;margin-top:8px;padding:4px 7px;border:1px solid #e4e4e4;border-radius:7px;background:#fff;color:#666;font:inherit;font-size:9px;cursor:pointer}
-.assistant-message.user .assistant-speak-button{display:none}
-@media(max-width:640px){.assistant-voice-hint{display:none}.assistant-voice-controls{padding-left:12px;padding-right:12px}}
-.assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
-.assistant-action-stops{display:grid;gap:6px;margin:10px 0 0;padding:10px 12px;border:1px solid #e8eee8;border-radius:10px;background:#fff}
+.assistant-message.user .assistant-action-stops{display:grid;gap:6px;margin:10px 0 0;padding:10px 12px;border:1px solid #e8eee8;border-radius:10px;background:#fff}
 .assistant-action-stops strong{font-size:10px}
 .assistant-action-stop{display:flex;align-items:flex-start;gap:8px;color:#333;font-size:10px;line-height:1.5}
 .assistant-action-stop span{display:grid;place-items:center;width:19px;height:19px;flex:none;border-radius:50%;background:#f1f3f1;font-size:9px;font-weight:800}
-.assistant-voice-controls #assistantVoiceStop{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
-.assistant-voice-controls #assistantVoiceStop[hidden]{display:none!important}
-.assistant-voice-controls #assistantUseLocation{min-height:30px;padding:0 10px;border-radius:9px;font-size:10px;white-space:nowrap}
-.assistant-voice-controls #assistantUseLocation.location-ready{border-color:#b8d8c3;background:#f0f8f2;color:#176a37}
-.assistant-voice-controls #assistantUseLocation:disabled{opacity:.6;cursor:wait}
+
+
+
 
 
 /* Moveable launcher: dragging must not scroll the page or trigger the chat. */

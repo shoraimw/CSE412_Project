@@ -30,7 +30,7 @@
   <section class="assistant-hero">
     <p class="eyebrow">YOUR PERSONAL TRAVEL ASSISTANT</p>
     <h1>Where would you like to go?</h1>
-    <p>Chat with DRIVE AI in your language. Type or record a voice message in Bangla, English and supported tourist languages. Plan a ride, find a compatible shared trip, or discover somewhere new.</p>
+    <p>Chat with DRIVE AI in Bangla, Banglish or English. Plan a ride, find a compatible shared trip, or discover somewhere new.</p>
     <div class="assistant-trust-line"><span class="assistant-pulse"></span> Connected to DRIVE fares, routes and Explore catalogue</div>
   </section>
 
@@ -59,11 +59,10 @@
         <button type="button" data-prompt="আমি pickup আর destination দিলে fare estimate করে দাও।">Estimate fare</button>
       </div>
 
-      <div class="assistant-voice-controls"><label for="assistantVoiceLanguage">Voice language <select id="assistantVoiceLanguage"><option value="auto">Auto-detect</option><option value="bn">বাংলা</option><option value="en">English</option><option value="ar">العربية</option><option value="zh">中文</option><option value="hi">हिन्दी</option><option value="ur">اردو</option><option value="ja">日本語</option><option value="ko">한국어</option><option value="fr">Français</option><option value="es">Español</option><option value="de">Deutsch</option><option value="ru">Русский</option><option value="th">ไทย</option><option value="ms">Bahasa Melayu</option><option value="id">Bahasa Indonesia</option><option value="tr">Türkçe</option><option value="pt">Português</option><option value="ne">नेपाली</option></select></label><button class="button button-outline button-small" id="assistantUseLocation" type="button" title="Allow DRIVE AI to use your current GPS position as pickup">⌖ Use my location</button><span class="assistant-voice-hint">Auto-detects speech · GPS is requested only when needed</span><button class="button button-outline button-small" id="assistantVoiceStop" type="button" hidden>Stop voice mode</button></div>
       <form class="assistant-composer" id="assistantForm">
         <label class="sr-only" for="assistantInput">Message DRIVE AI</label>
         <textarea id="assistantInput" rows="1" maxlength="3000" placeholder="Ask DRIVE AI anything about your journey…" required></textarea>
-        <div class="assistant-composer-actions"><button id="assistantMic" type="button" aria-label="Record a voice message" title="Record a voice message">🎙</button><button class="button button-dark" id="assistantSend" type="submit"><span>Send</span><span aria-hidden="true">↑</span></button></div>
+        <div class="assistant-composer-actions"><button class="button button-dark" id="assistantSend" type="submit"><span>Send</span><span aria-hidden="true">↑</span></button></div>
       </form>
       <p class="assistant-input-note" id="assistantStatus">Your ride request is created only after you review and confirm it.</p>
     </div>

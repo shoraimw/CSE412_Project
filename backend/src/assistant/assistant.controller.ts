@@ -1,7 +1,7 @@
 import { Body, Controller, ForbiddenException, Post, Req, UseGuards, Inject } from '@nestjs/common';
 import { Request } from 'express';
 import { AuthGuard } from '../auth/auth.guard';
-import { AssistantChatDto, AssistantConfirmDto, AssistantSharedJoinDto, AssistantVoiceDto } from './assistant.dto';
+import { AssistantChatDto, AssistantConfirmDto, AssistantSharedJoinDto } from './assistant.dto';
 import { AssistantService } from './assistant.service';
 
 type AssistantRequest = Request & {
@@ -27,19 +27,13 @@ export class AssistantController {
   @Post('chat')
   async chat(@Req() request: AssistantRequest, @Body() dto: AssistantChatDto) {
     this.assertCustomerCapable(request);
-    return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages, false, dto.replyLanguage || 'auto', dto.currentLocation);
+    return this.assistant.chat(request.user.id, request.user.accessToken, dto.messages, dto.currentLocation);
   }
 
   @Post('prepare-shared-join')
   async prepareSharedJoin(@Req() request: AssistantRequest, @Body() dto: AssistantSharedJoinDto) {
     this.assertCustomerCapable(request);
     return this.assistant.prepareSharedJoin(request.user.id, request.user.accessToken, dto);
-  }
-
-  @Post('voice')
-  async voice(@Req() request: AssistantRequest, @Body() dto: AssistantVoiceDto) {
-    this.assertCustomerCapable(request);
-    return this.assistant.voiceChat(request.user.id, request.user.accessToken, dto);
   }
 
   @Post('confirm')
