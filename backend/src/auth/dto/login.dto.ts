@@ -13,6 +13,7 @@ export class VerifyEmailOtpDto {
 }
 export class UpdatePasswordDto {
   @IsString() @MinLength(8) @MaxLength(72) password!: string;
+  @IsString() @MinLength(20) @MaxLength(4096) refreshToken!: string;
 }
 
 export class EmailSessionDto {

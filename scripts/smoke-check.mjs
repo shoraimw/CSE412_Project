@@ -613,6 +613,23 @@ if(existsSync(safetyServicePath)){
   if(!safetyService.includes("in('contact_type',['trusted','emergency'])"))failures.push('Private live-trip sharing must accept emergency contacts as recipients.');
 }
 
+
+/* Password recovery must restore the Supabase session before updating a password. */
+const resetPasswordPagePath=path.join(frontend,'reset-password.html');
+if(!existsSync(resetPasswordPagePath)||!readFileSync(resetPasswordPagePath,'utf8').includes('id="resetPasswordForm"'))failures.push('Password recovery page/form is missing.');
+if(existsSync(authClientScriptPath)){
+  const recoveryClient=readFileSync(authClientScriptPath,'utf8');
+  if(!recoveryClient.includes("recoveryParam('refresh_token')")||!recoveryClient.includes('JSON.stringify({password,refreshToken})'))failures.push('Password recovery must send both Supabase recovery tokens to the API.');
+}
+if(existsSync(authDtoFilePath)&&!readFileSync(authDtoFilePath,'utf8').includes('refreshToken!: string'))failures.push('Password update DTO must validate the recovery refresh token.');
+if(existsSync(authControllerFilePath)&&!readFileSync(authControllerFilePath,'utf8').includes('dto.refreshToken, request.user.id, dto.password'))failures.push('Password update controller must bind the recovery refresh token to the authenticated user.');
+if(existsSync(authServiceFilePath)){
+  const passwordRecoveryService=readFileSync(authServiceFilePath,'utf8');
+  if(!passwordRecoveryService.includes('client.auth.setSession({')||!passwordRecoveryService.includes('refresh_token: refreshToken'))failures.push('Password update service must restore the Supabase Auth session with both recovery tokens.');
+  if(!passwordRecoveryService.includes('sessionData.user?.id !== expectedUserId'))failures.push('Password recovery session must match the user authenticated by the access token.');
+  if(!passwordRecoveryService.includes('client.auth.updateUser({ password })'))failures.push('Password update must run with the restored Supabase Auth session.');
+}
+
 if(failures.length){
   for(const failure of failures)console.error('FAIL:',failure);
   process.exit(1);

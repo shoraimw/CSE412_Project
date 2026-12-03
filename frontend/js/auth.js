@@ -66,28 +66,72 @@
 
   const resetForm=document.getElementById('resetPasswordForm');
   if(resetForm){
+    // Supabase implicit recovery links return both tokens in the URL fragment.
+    // Read query parameters too for compatibility, then remove credentials from the address bar.
+    const query=new URLSearchParams(location.search);
     const hash=new URLSearchParams(location.hash.replace(/^#/,''));
-    const accessToken=hash.get('access_token');
-    const isRecovery=hash.get('type')==='recovery'&&Boolean(accessToken);
+    const recoveryParam=key=>hash.get(key)||query.get(key);
+    const accessToken=recoveryParam('access_token');
+    const refreshToken=recoveryParam('refresh_token');
+    const recoveryType=recoveryParam('type');
+    const authError=recoveryParam('error_description')||recoveryParam('error');
     const status=document.getElementById('resetPasswordMessage');
-    if(!isRecovery){
-      status.textContent='This password reset link is invalid or expired. Request a new one.';
-      status.className='message error';resetForm.hidden=true;
+
+    if(location.search||location.hash){
+      history.replaceState(null,document.title,location.pathname);
     }
+
+    const isRecovery=recoveryType==='recovery'&&Boolean(accessToken)&&Boolean(refreshToken);
+    if(authError){
+      status.textContent='This password reset link is invalid or expired. Request a new one.';
+      status.className='message error';
+      resetForm.hidden=true;
+    }else if(!isRecovery){
+      status.textContent='This password reset link is invalid or expired. Request a new one.';
+      status.className='message error';
+      resetForm.hidden=true;
+    }
+
     resetForm.addEventListener('submit',async event=>{
-      event.preventDefault();if(!isRecovery||!resetForm.reportValidity())return;
+      event.preventDefault();
+      if(!isRecovery||!resetForm.reportValidity())return;
       const password=document.getElementById('newPassword').value;
       const confirm=document.getElementById('confirmPassword').value;
-      if(password!==confirm){status.textContent='The passwords do not match.';status.className='message error';return;}
-      const button=document.getElementById('resetPasswordButton');button.disabled=true;
+      if(password!==confirm){
+        status.textContent='The passwords do not match.';
+        status.className='message error';
+        return;
+      }
+
+      const button=document.getElementById('resetPasswordButton');
+      button.disabled=true;
+      button.textContent='Updating password…';
       try{
-        const response=await fetch('/api/auth/password-update',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+accessToken},body:JSON.stringify({password})});
+        const response=await fetch('/api/auth/password-update',{
+          method:'POST',
+          headers:{
+            'Content-Type':'application/json',
+            Authorization:'Bearer '+accessToken
+          },
+          body:JSON.stringify({password,refreshToken})
+        });
         const payload=await response.json().catch(()=>({}));
-        if(!response.ok)throw new Error(Array.isArray(payload.message)?payload.message.join(', '):(payload.message||'Password could not be updated.'));
-        status.textContent=payload.message||'Password updated. Please log in.';status.className='message success';
-        setTimeout(()=>location.href='login.html',900);
-      }catch(error){status.textContent=error.message;status.className='message error';}
-      finally{button.disabled=false;}
+        if(!response.ok){
+          throw new Error(Array.isArray(payload.message)
+            ?payload.message.join(', ')
+            :(payload.message||'Password could not be updated. Please request a new reset link.'));
+        }
+        resetForm.hidden=true;
+        status.textContent=payload.message||'Password updated successfully. Please log in with your new password.';
+        status.className='message success';
+        setTimeout(()=>location.replace('login.html'),1200);
+      }catch(error){
+        status.textContent=error.message||'Password could not be updated.';
+        status.className='message error';
+      }finally{
+        button.disabled=false;
+        button.textContent='Update password';
+      }
     });
   }
 })();

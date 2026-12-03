@@ -88,9 +88,24 @@ export class AuthService {
     return { message: 'If this email belongs to a DRIVE account, password reset instructions have been sent.' };
   }
 
-  async updatePassword(token: string, password: string) {
-    const { data, error } = await this.db.userClient(token).auth.updateUser({ password });
-    if (error || !data.user) throw new BadRequestException(error?.message || 'Password could not be updated.');
+  async updatePassword(accessToken: string, refreshToken: string, expectedUserId: string, password: string) {
+    // updateUser() needs a Supabase Auth session in the client's local auth state.
+    // An Authorization header alone authenticates REST calls but does not create that session.
+    const client = this.db.publicClient();
+    const { data: sessionData, error: sessionError } = await client.auth.setSession({
+      access_token: accessToken,
+      refresh_token: refreshToken,
+    });
+
+    if (sessionError || !sessionData.session || sessionData.user?.id !== expectedUserId) {
+      throw new UnauthorizedException('Your password reset session is invalid or expired. Please request a new reset link.');
+    }
+
+    const { data, error } = await client.auth.updateUser({ password });
+    if (error || !data.user) {
+      throw new BadRequestException(error?.message || 'Password could not be updated.');
+    }
+
     return { message: 'Password updated successfully. Please log in with your new password.' };
   }
 

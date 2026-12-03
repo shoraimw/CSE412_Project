@@ -22,7 +22,7 @@ export class AuthController {
   @Post('password-update')
   @UseGuards(AuthGuard)
   updatePassword(@Req() request: AuthRequest, @Body() dto: UpdatePasswordDto) {
-    return this.auth.updatePassword(request.user.accessToken, dto.password);
+    return this.auth.updatePassword(request.user.accessToken, dto.refreshToken, request.user.id, dto.password);
   }
   @Post('refresh') refresh(@Body() dto: RefreshDto) { return this.auth.refresh(dto.refreshToken); }
   @Post('logout')
