@@ -40,7 +40,7 @@ async function createHandler(bindings: Env) {
     supabaseAnonKey: bindings.SUPABASE_ANON_KEY || '',
     supabaseServiceRoleKey: bindings.SUPABASE_SERVICE_ROLE_KEY || '',
     corsOrigin: bindings.CORS_ORIGIN || '',
-    appBaseUrl: bindings.DRIVE_PUBLIC_URL || 'https://drive-ewu.pages.dev',
+    appBaseUrl: bindings.DRIVE_PUBLIC_URL || 'https://cse412-project.thumbsup0500.workers.dev',
     sslcommerzStoreId: bindings.SSLCOMMERZ_STORE_ID || '',
     sslcommerzStorePassword: bindings.SSLCOMMERZ_STORE_PASSWORD || '',
     sslcommerzMode: bindings.SSLCOMMERZ_MODE === 'live' ? 'live' : 'sandbox',

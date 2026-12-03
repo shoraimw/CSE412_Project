@@ -2,18 +2,19 @@
 
 DRIVE is an East West University CSE412 project for ride booking, shared journeys, vehicle rental, passenger safety and tourist planning.
 
-## Active production architecture (verified 2026-11-28)
+## Active production architecture (verified 2026-12-03)
 
-- **Frontend:** HTML, CSS and Vanilla JavaScript in `frontend/`
-- **API:** NestJS 11 + TypeScript in `backend/`
-- **Static hosting:** Cloudflare Pages project `drive-ewu`
-- **API runtime:** Cloudflare Worker `cse412-project`
-- **Pages-to-API routing:** Cloudflare Pages Function `functions/api/[[path]].js` using the `DRIVE_API` service binding
-- **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security
-- **Maps:** Leaflet/OpenStreetMap, Nominatim and OSRM
+- **Frontend:** HTML, CSS and Vanilla JavaScript in `frontend/`, served as Cloudflare Workers Static Assets.
+- **API:** NestJS 11 + TypeScript in `backend/`, running in the same Cloudflare Worker.
+- **Cloudflare Worker:** `cse412-project` — https://cse412-project.thumbsup0500.workers.dev
+- **Worker entrypoint:** `backend/src/worker.ts`
+- **Worker configuration:** `wrangler.jsonc`
+- **Database and authentication:** Supabase PostgreSQL, Supabase Auth and Row Level Security.
+- **AI:** Cloudflare Workers AI binding (`AI`).
+- **Maps:** Leaflet/OpenStreetMap, Nominatim and OSRM.
 - **API prefix:** `/api`
 
-The production site is `https://drive-ewu.pages.dev`. The active Pages production branch is `main`.
+The single Worker serves the frontend for normal page requests and sends `/api/*` requests to the NestJS API. This deployment does not depend on a separate Cloudflare Pages project.
 
 ## Fresh UI rebuild — 2026-11-28
 
@@ -27,22 +28,46 @@ The active frontend uses a map-first ride-booking screen and consistent, origina
 
 See [docs/UI_REBUILD.md](docs/UI_REBUILD.md) for the route map and verification scope, and [docs/PRODUCT_SCOPE_GUARDRAILS.md](docs/PRODUCT_SCOPE_GUARDRAILS.md) for the binding product-scope and FR/NFR guardrails.
 
-## Deployment and stale-build protection
+## Cloudflare deployment
 
-The stale website issue was traced to Cloudflare Pages `path_includes`: it previously watched only selected frontend and Pages Function folders. Backend, database and deployment-only commits were skipped, leaving an older successful deployment as the canonical site.
+The production application is deployed as one Cloudflare Worker with Workers Static Assets:
 
-The Pages project watches all repository paths (`path_includes: ["*"]`) and deploys automatically from `main`. The canonical production site is `https://drive-ewu.pages.dev`; individual deployment URLs and status are available in Cloudflare Pages.
-
-The API Worker is deployed separately from the static Pages frontend. The GitHub Actions workflow `.github/workflows/cloudflare-deploy.yml` rebuilds and deploys the Worker for backend/config changes on `main`. The production Worker deployment workflow is enabled and has completed successfully for the merged application release. The active Worker version can be checked in Cloudflare Workers → `cse412-project` → Deployments. The workflow uses the repository Actions secret `CLOUDFLARE_API_TOKEN` with Workers Scripts:Edit permission.
-
-- Pages build output: `frontend/`
+- Worker: `cse412-project`
+- Production URL: https://cse412-project.thumbsup0500.workers.dev
+- GitHub repository: `shoraimw/CSE412_Project`
+- Production branch: `main`
 - Worker entrypoint: `backend/src/worker.ts`
-- Worker config: `wrangler.jsonc`
-- Local development: `npm install && npm run dev`
-- Full build check: `npm run build`
-- Production Worker deploy: `npm run deploy` (after validation and approval)
+- Static assets directory: `frontend/`
+- API routes: `/api/*`
 
-See [docs/CLOUDFLARE_DEPLOYMENT.md](docs/CLOUDFLARE_DEPLOYMENT.md).
+Cloudflare Workers Builds is connected to the GitHub repository and automatically builds and deploys changes from `main`. The production trigger watches all repository paths. The active build command is `npm run build`; the deploy command is `npx wrangler deploy`. The build validates TypeScript, builds NestJS, runs the static-asset smoke check, performs a Wrangler dry run, and then deploys the Worker.
+
+There is no separate Pages deployment in this architecture. The retired GitHub Actions deployment workflow must not be used: it belonged to the previous Cloudflare account and is replaced by the new account's Workers Builds connection.
+
+### Runtime configuration
+
+Non-secret Worker variables are maintained in `wrangler.jsonc`:
+
+- `SUPABASE_URL`
+- `DRIVE_PUBLIC_URL`
+- `CORS_ORIGIN`
+- `SSLCOMMERZ_MODE`
+
+Worker secrets are stored in Cloudflare and are never committed to Git:
+
+- `SUPABASE_ANON_KEY`
+- `DRIVE_FARE_FINALIZATION_SECRET`
+- `DRIVE_PAYMENT_WEBHOOK_SECRET`
+
+Do not put Supabase service-role credentials or payment-provider passwords in browser code, Git, or public variables. bKash collection remains disabled until the real `DRIVE_BKASH_NUMBER` is supplied. SSLCOMMERZ checkout remains unavailable until its Store ID and Store Password are configured.
+
+### Build and deployment commands
+
+- Local development: `npm install && npm run dev`
+- Full build validation: `npm run build`
+- Manual Worker deploy (only when needed): `npm run deploy`
+
+See this file for the production deployment and verification checklist.
 
 ## Supabase
 

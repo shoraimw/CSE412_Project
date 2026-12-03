@@ -1,74 +1,80 @@
 # DRIVE Cloudflare production deployment
 
-## Active architecture
+## Production architecture
 
-- Cloudflare Pages project: `drive-ewu`
-- Production site: https://drive-ewu.pages.dev
-- GitHub repository: `shoraimw/CSE412_Project`
-- Production branch: `main`
-- Pages output directory: `frontend`
-- API Pages Function: `functions/api/[[path]].js`
-- Service binding: `DRIVE_API` → Worker `cse412-project`
-- Worker entrypoint: `backend/src/worker.ts`
-- Worker configuration: `wrangler.jsonc`
-- Database/Auth: Supabase project `CSE412_Project`
+- **Hosting:** One Cloudflare Worker with Workers Static Assets
+- **Worker:** `cse412-project`
+- **Production URL:** https://cse412-project.thumbsup0500.workers.dev
+- **Repository:** `shoraimw/CSE412_Project`
+- **Production branch:** `main`
+- **Frontend assets:** `frontend/`
+- **NestJS API entrypoint:** `backend/src/worker.ts`
+- **API prefix:** `/api`
+- **Database/Auth:** Supabase project `CSE412_Project` (`aidltndgiavleorkbniw`)
 
-## Stale build issue and fix
+The Worker serves static frontend assets for normal page requests. Requests under `/api/*` are passed to the NestJS API. A separate Pages project is not required for this deployment.
 
-The previous Pages project watched only selected paths:
+## Automated production deployment
 
-- `frontend/*`
-- `frontend/css/*`
-- `frontend/js/*`
-- `functions/api/*`
+Cloudflare Workers Builds is connected to the GitHub repository and configured to:
 
-Backend, database and deployment changes were skipped. The canonical production site could therefore continue serving an older successful deployment.
+- Watch branch `main`
+- Build on all repository paths (`*`)
+- Run `npm run build`
+- Deploy with `npx wrangler deploy`
+- Use Cloudflare's account-scoped build token
 
-The Pages project is now configured with `path_includes: ["*"]` and no path exclusions. All commits to `main` trigger a Pages production build.
+The build process runs the backend TypeScript check, NestJS build, frontend smoke check, Wrangler dry run, and final Worker deployment. Do not use the retired GitHub Actions deployment workflow; its token belonged to the previous Cloudflare account.
 
-The new deployment from commit `8e1c67c25b4e863f294dbf065923d00c69ab4aa2` completed successfully and became the canonical deployment.
+## Worker configuration
 
-## Worker deployment
+`wrangler.jsonc` contains the Worker name, account ID, static asset directory, `/api/*` routing rule, Workers AI binding, and non-secret runtime variables.
 
-Pages and the API Worker deploy separately. Pages build success does not prove the API Worker was updated.
+### Non-secret runtime variables
 
-GitHub Actions workflow `.github/workflows/cloudflare-deploy.yml` deploys the Worker when backend/config files change on `main`. It needs a repository secret:
+- `SUPABASE_URL`
+- `DRIVE_PUBLIC_URL`
+- `CORS_ORIGIN`
+- `SSLCOMMERZ_MODE`
 
-- Name: `CLOUDFLARE_API_TOKEN`
-- Scope: the Cloudflare account hosting `cse412-project`
-- Permission: Workers Scripts:Edit
+### Cloudflare Worker secrets
 
-If this secret is absent, the workflow will explicitly warn that Worker deployment was skipped. Do not report the API as deployed based only on a Pages build.
+- `SUPABASE_ANON_KEY`
+- `DRIVE_FARE_FINALIZATION_SECRET`
+- `DRIVE_PAYMENT_WEBHOOK_SECRET`
 
-The Worker currently has secret bindings for `SUPABASE_URL` and `SUPABASE_ANON_KEY`; secret values are not displayed or stored in Git.
+Secret values must never be committed to the repository or exposed to frontend JavaScript. The service-role key is not required for the current user-scoped API flows; only add it if a future server-side feature explicitly needs elevated access.
 
-## Build commands
+## Payment readiness
 
-- Install: `npm install`
-- Development: `npm run dev`
-- Full Worker build validation: `npm run build`
-- Deploy Worker after validation: `npm run deploy`
+- Cash-on-arrival is supported.
+- bKash requires the real `DRIVE_BKASH_NUMBER` Worker variable.
+- bKash/Nagad transaction references are manually verified by an administrator.
+- SSLCOMMERZ checkout requires `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD`, and `DRIVE_PAYMENT_WEBHOOK_SECRET`.
+- SSLCOMMERZ remains in sandbox mode until credentials are intentionally supplied.
+- Do not claim that a payment is collected merely because a payment intent exists.
 
-## Production release checks
+## Production verification checklist
 
-1. Confirm the latest Pages deployment is not skipped and has completed all stages.
-2. Confirm the Pages canonical deployment commit matches the expected `main` commit.
-3. Confirm Worker deployment is updated for backend changes.
-4. Confirm Worker secrets exist (never print secret values).
-5. Verify `/api/health` and `/api/health/ready`.
-6. Verify signup/login, profile, ride, rental, driver, admin, safety and notification workflows.
-7. Test cross-user isolation and mobile browser GPS.
-8. Inspect Pages and Worker logs for runtime errors.
+1. Confirm the latest Cloudflare Workers Build completed successfully.
+2. Confirm the latest Worker deployment is serving 100% traffic.
+3. Open the production URL and verify the landing page and static assets.
+4. Verify `/api/health` and `/api/health/ready`.
+5. Test Supabase signup, login, OAuth redirect, profile, and refresh-token flow.
+6. Test passenger, driver, vehicle-owner, and admin workflows using separate test accounts.
+7. Test ride booking, vehicle-type matching, driver acceptance, trip start/completion, final fare, and ride history.
+8. Test rental approval, payment proof submission, administrator verification, and receipts.
+9. Test Women Safety Mode, trip sharing, SOS alerts, and mobile foreground GPS on real phones.
+10. Test DRIVE AI text and voice with a microphone-enabled browser.
+11. Check Cloudflare Worker logs and Supabase logs for runtime errors.
+12. Test user isolation and RLS using separate accounts.
 
-## Preview
+## Known external requirements and limitations
 
-The project currently uses a custom preview-branch allow-list. Production changes must be tested on the production branch only after validation. Do not delete historical deployments until the replacement has been verified.
-
-## Preview and production data boundary
-
-- Cloudflare Pages production deploys from `main`; branch previews are created for the configured preview branches.
-- Both Pages production and preview currently use the same `DRIVE_API` service binding to the `cse412-project` Worker and the same Supabase project.
-- Therefore, ride bookings, profiles, payment intents and other writes performed from a Pages preview are stored in the connected project database. Do not use real customer data while testing a preview.
-- A separate preview Worker and isolated Supabase project are required before previews can be treated as a safe staging environment.
-- `.github/workflows/cloudflare-deploy.yml` is the only active production Worker deployment workflow. `.github/workflows/deploy-worker.yml` is retired to prevent duplicate deployments on a `main` push.
-
+- A real bKash receiving number is not yet configured.
+- SSLCOMMERZ live credentials are not configured.
+- Supabase Auth must allow the production Worker URL for Google OAuth and password-recovery redirects.
+- Browser foreground GPS is not native background tracking.
+- SOS creates application alerts; it does not guarantee police dispatch or SMS/WhatsApp delivery.
+- OpenStreetMap/OSRM estimates do not include guaranteed live traffic.
+- Do not use real customer payment details during academic testing.
