@@ -34,13 +34,16 @@ function addSecurityHeaders(response: Response): Response {
   });
 }
 
+const DRIVE_CANONICAL_ORIGIN = 'https://drive.thumbsup0500.workers.dev';
+
 async function createHandler(bindings: Env) {
   setDriveRuntimeConfig({
     supabaseUrl: bindings.SUPABASE_URL || '',
     supabaseAnonKey: bindings.SUPABASE_ANON_KEY || '',
     supabaseServiceRoleKey: bindings.SUPABASE_SERVICE_ROLE_KEY || '',
-    corsOrigin: bindings.CORS_ORIGIN || '',
-    appBaseUrl: bindings.DRIVE_PUBLIC_URL || 'https://cse412-project.thumbsup0500.workers.dev',
+    // Keep the previous hostname temporarily compatible while accepting the new primary URL.
+    corsOrigin: [bindings.CORS_ORIGIN || '', DRIVE_CANONICAL_ORIGIN].filter(Boolean).join(','),
+    appBaseUrl: DRIVE_CANONICAL_ORIGIN,
     sslcommerzStoreId: bindings.SSLCOMMERZ_STORE_ID || '',
     sslcommerzStorePassword: bindings.SSLCOMMERZ_STORE_PASSWORD || '',
     sslcommerzMode: bindings.SSLCOMMERZ_MODE === 'live' ? 'live' : 'sandbox',
