@@ -59,7 +59,7 @@ Secret values must never be committed to the repository or exposed to frontend J
 1. Confirm the latest Cloudflare Workers Build completed successfully.
 2. Confirm the latest Worker deployment is serving 100% traffic.
 3. Open the production URL and verify the landing page and static assets.
-4. Verify `/api/health` and `/api/health/ready`.
+4. Verify `/api/health` and `/api/health/ready`; readiness uses the public-read `fare_rules` table because `profiles` intentionally denies anonymous SELECT under RLS.
 5. Test Supabase signup, login, OAuth redirect, profile, and refresh-token flow.
 6. Test passenger, driver, vehicle-owner, and admin workflows using separate test accounts.
 7. Test ride booking, vehicle-type matching, driver acceptance, trip start/completion, final fare, and ride history.

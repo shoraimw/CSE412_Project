@@ -51,9 +51,13 @@ export class DatabaseService {
         };
       }
 
+      // profiles intentionally has no anon SELECT policy. Use an active fare_rules
+      // row, which has an explicit public-read RLS policy, for an unauthenticated
+      // readiness probe without weakening profile privacy or requiring service role.
       const { error } = await this.publicClient()
-        .from('profiles')
-        .select('id', { head: true, count: 'exact' })
+        .from('fare_rules')
+        .select('vehicle_type', { head: true, count: 'exact' })
+        .eq('is_active', true)
         .limit(1);
 
       if (error) {
