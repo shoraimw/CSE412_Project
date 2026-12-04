@@ -3,13 +3,16 @@
   "version": "2.1.0",
   "private": true,
   "type": "module",
-  "engines": { "node": "22.x" },
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "wrangler dev",
     "build": "npm --prefix backend install --no-audit --no-fund && npm --prefix backend run typecheck && npm --prefix backend run build && node scripts/smoke-check.mjs && wrangler deploy --dry-run",
     "typecheck": "npm --prefix backend run typecheck",
     "smoke": "node scripts/smoke-check.mjs",
-    "deploy": "wrangler deploy"
+    "deploy": "wrangler deploy",
+    "deploy:drive-proxy": "wrangler deploy --config cloudflare/drive-proxy/wrangler.jsonc"
   },
   "devDependencies": {
     "wrangler": "^4.45.0"

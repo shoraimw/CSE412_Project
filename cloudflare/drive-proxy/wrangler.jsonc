@@ -1,0 +1,24 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "drive",
+  "account_id": "e183fbdfb685862295aaaf289878d48a",
+  "main": "./worker.js",
+  "compatibility_date": "2026-11-13",
+  "compatibility_flags": ["nodejs_compat"],
+  "services": [
+    {
+      "binding": "UPSTREAM",
+      "service": "cse412-project",
+      "environment": "production"
+    }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "logs": {
+      "enabled": true,
+      "invocation_logs": true
+    }
+  },
+  "workers_dev": true
+}
