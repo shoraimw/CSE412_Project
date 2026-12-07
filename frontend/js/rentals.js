@@ -15,9 +15,10 @@
       vehicles=await driveRequest('/rental/vehicles'+(params.size?'?'+params.toString():''));
       $('vehicleCount').textContent=vehicles.length+' vehicles';
       $('vehicleGrid').innerHTML=vehicles.length?vehicles.map(vehicle=>{
-        const image=vehicle.image?'<img src="'+driveEscape(vehicle.image)+'" alt="'+driveEscape(vehicle.name)+'" loading="lazy">':'▰';
+        const image=vehicle.image?'<img src="'+driveEscape(vehicle.image)+'" alt="'+driveEscape(vehicle.name)+'" loading="lazy">':'<span class="muted small">Verified photo temporarily unavailable</span>';
         return '<article class="vehicle-card"><div class="vehicle-image">'+image+'</div><div class="vehicle-body"><h3>'+driveEscape(vehicle.name)+'</h3><p>'+driveEscape(vehicle.type)+' · '+driveEscape(vehicle.location)+' · '+driveEscape(vehicle.seats)+' seats</p><p>'+driveEscape(vehicle.description||'Verified partner vehicle.')+'</p><div class="vehicle-price">'+driveMoney(vehicle.price)+' <span class="muted small">/ day</span></div><button class="button button-dark button-block" data-book="'+driveEscape(vehicle.id)+'">Request booking</button></div></article>';
       }).join(''):'<div class="empty-state">No verified vehicles match your search yet.</div>';
+      $('vehicleGrid').querySelectorAll('img').forEach(img=>img.addEventListener('error',()=>{const box=img.parentElement;img.remove();box.textContent='Verified photo temporarily unavailable';}));
       $('vehicleGrid').querySelectorAll('[data-book]').forEach(button=>button.addEventListener('click',()=>{
         if(!driveRequireAuth('vehicles.html'))return;
         const vehicle=vehicles.find(v=>v.id===button.dataset.book);

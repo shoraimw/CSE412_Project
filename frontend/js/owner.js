@@ -76,17 +76,50 @@
     finally{button.disabled=false;}
   });
 
+  const photoTypes=['image/jpeg','image/png','image/webp'];
+  function validatePhoto(file){
+    if(!file||!photoTypes.includes(file.type)||file.size<1||file.size>5*1024*1024)throw new Error('Choose a JPG, PNG or WebP image up to 5 MB.');
+  }
+  async function uploadVehiclePhoto(id,file){
+    validatePhoto(file);
+    const form=new FormData();form.append('image',file);
+    return driveRequest('/rental/vehicles/'+encodeURIComponent(id)+'/photo',{method:'POST',body:form});
+  }
+  for(const [inputId,previewId] of [['vehiclePhoto','vehiclePhotoPreview'],['existingVehiclePhoto','existingVehiclePhotoPreview']]){
+    let previewUrl='';
+    $(inputId)?.addEventListener('change',()=>{
+      const preview=$(previewId);
+      if(previewUrl)URL.revokeObjectURL(previewUrl);
+      preview.hidden=true;preview.removeAttribute('src');
+      const file=$(inputId).files[0];if(!file)return;
+      try{validatePhoto(file);previewUrl=URL.createObjectURL(file);preview.src=previewUrl;preview.hidden=false;}
+      catch(error){$(inputId).value='';driveToast(error.message);}
+    });
+  }
+  $('existingVehiclePhotoForm')?.addEventListener('submit',async event=>{
+    event.preventDefault();const button=event.currentTarget.querySelector('button');button.disabled=true;
+    const msg=$('vehiclePhotoMessage');
+    try{
+      const result=await uploadVehiclePhoto($('vehiclePhotoSelect').value,$('existingVehiclePhoto').files[0]);
+      msg.textContent=result.message;msg.className='message success';$('existingVehiclePhoto').value='';$('existingVehiclePhotoPreview').hidden=true;await refresh();
+    }catch(error){msg.textContent=error.message;msg.className='message error';}
+    finally{button.disabled=false;}
+  });
   $('vehicleForm')?.addEventListener('submit',async event=>{
     event.preventDefault();const button=$('vehicleForm').querySelector('button');button.disabled=true;
+    let createdId=null;
     try{
+      const file=$('vehiclePhoto').files[0];validatePhoto(file);
       const result=await driveRequest('/rental/vehicles',{method:'POST',body:JSON.stringify({
         make:$('vehicleMake').value.trim(),model:$('vehicleModel').value.trim(),vehicle_type:$('vehicleType').value,
         plate_number:$('plateNumber').value.trim(),city:$('vehicleCity').value.trim(),seats:Number($('vehicleSeats').value),
         price_per_day:Number($('vehiclePrice').value),model_year:$('vehicleYear').value?Number($('vehicleYear').value):undefined,
         description:$('vehicleDescription').value.trim()
       })});
-      $('vehicleMessage').textContent=result.message||'Vehicle submitted for verification.';$('vehicleMessage').className='message success';$('vehicleForm').reset();await refresh();
-    }catch(error){$('vehicleMessage').textContent=error.message;$('vehicleMessage').className='message error';}
+      createdId=result.vehicle.id;
+      await uploadVehiclePhoto(createdId,file);
+      $('vehicleMessage').textContent='Vehicle and photo submitted. Upload the registration document below for admin review.';$('vehicleMessage').className='message success';$('vehicleForm').reset();$('vehiclePhotoPreview').hidden=true;await refresh();
+    }catch(error){$('vehicleMessage').textContent=createdId?'Listing saved, but photo upload failed. Retry under Vehicle photo verification: '+error.message:error.message;$('vehicleMessage').className='message error';if(createdId){$('vehicleForm').reset();$('vehiclePhotoPreview').hidden=true;await refresh().catch(()=>{});}}
     finally{button.disabled=false;}
   });
   $('vehicleDocumentsForm')?.addEventListener('submit',async event=>{
@@ -109,10 +142,14 @@
 
   async function refresh(){
     const [vehicles,bookings]=await Promise.all([
-      driveRequest('/rental/owner/vehicles').catch(()=>[]),
+      driveRequest('/rental/owner/vehicles'),
       driveRequest('/rental/owner/bookings').catch(()=>[])
     ]);
-    $('ownerVehicles').innerHTML=vehicles.length?vehicles.map(v=>'<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(v.make+' '+v.model)+'</strong><small>'+driveEscape(v.plate_number)+' · '+driveMoney(v.price_per_day)+'/day</small></div><span class="pill '+statusClass(v.verification_status)+'">'+driveEscape(v.verification_status||'pending')+'</span></div>').join(''):'<div class="empty-state">Your vehicle listings will appear here.</div>';
+    $('ownerVehicles').innerHTML=vehicles.length?vehicles.map(v=>'<div class="list-item"><div class="list-item-main"><strong>'+driveEscape(v.make+' '+v.model)+'</strong><small>'+driveEscape(v.plate_number)+' · '+driveMoney(v.price_per_day)+'/day</small>'+(v.photo_url?'<a href="'+driveEscape(v.photo_url)+'" target="_blank" rel="noopener"><img src="'+driveEscape(v.photo_url)+'" alt="Your vehicle photo" loading="lazy" style="width:120px;height:76px;object-fit:cover;border-radius:8px"></a>':'<small>No vehicle photo uploaded</small>')+(v.photo_rejection_reason?'<small class="message error">'+driveEscape(v.photo_rejection_reason)+'</small>':'')+'</div><div class="row-actions"><span class="pill '+statusClass(v.verification_status)+'">Vehicle: '+driveEscape(v.verification_status||'pending')+'</span><span class="pill '+statusClass(v.photo_review_status)+'">Photo: '+driveEscape(v.photo_review_status||'missing')+'</span></div></div>').join(''):'<div class="empty-state">Your vehicle listings will appear here.</div>';
+    const photoSelect=$('vehiclePhotoSelect'),previousPhoto=photoSelect.value;
+    $('vehiclePhotoCard').hidden=!vehicles.length;
+    photoSelect.innerHTML=vehicles.map(v=>'<option value="'+driveEscape(v.id)+'">'+driveEscape(v.make+' '+v.model+' · '+v.plate_number)+'</option>').join('');
+    if(vehicles.some(v=>v.id===previousPhoto))photoSelect.value=previousPhoto;
     const vehicleCard=$('vehicleDocumentsCard');
     vehicleCard.hidden=!vehicles.length;
     if(vehicles.length){

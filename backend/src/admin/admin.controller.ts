@@ -5,7 +5,7 @@ import {
 import { Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { randomUUID } from 'crypto';
-import { IsIn, IsString, MaxLength, MinLength } from 'class-validator';
+import { IsIn, IsString, MaxLength, MinLength, IsBoolean, IsOptional } from 'class-validator';
 import { AuthGuard } from '../auth/auth.guard';
 import { DatabaseService } from '../database/database.service';
 import { ReviewDto, ReviewPaymentDto } from '../drivers/driver.dto';
@@ -19,6 +19,10 @@ type AdminRequest = Request & {
 
 type UserStatusDto = { is_active: boolean };
 type RentalReviewDto = { status: 'approved' | 'rejected' | 'cancelled' | 'completed' };
+class VehiclePhotoReviewDto extends ReviewDto {
+  @IsString() @MaxLength(200) photo_path!:string;
+  @IsOptional() @IsBoolean() photo_matches_vehicle?:boolean;
+}
 class AdminRideActionDto { @IsIn(['cancelled']) status!: 'cancelled'; @IsString() @MinLength(8) @MaxLength(500) reason!: string; }
 
 @Controller('admin')
@@ -65,7 +69,7 @@ export class AdminController {
       db.from('profiles').select('id', { count: 'exact', head: true }),
       db.from('driver_applications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       db.from('vehicle_owner_applications').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
-      db.from('vehicles').select('id', { count: 'exact', head: true }).eq('verification_status', 'pending'),
+      db.from('vehicles').select('id', { count: 'exact', head: true }).or('verification_status.eq.pending,photo_review_status.eq.pending'),
       db.from('rides').select('id', { count: 'exact', head: true }).in('status', ['matched', 'driver_arriving', 'in_progress']),
       db.from('rental_bookings').select('id', { count: 'exact', head: true }).eq('status', 'pending'),
       db.from('safety_alerts').select('id', { count: 'exact', head: true }).in('status', ['open', 'acknowledged']),
@@ -310,27 +314,34 @@ export class AdminController {
       .order('created_at', { ascending: false })
       .limit(200);
     if (error) throw new BadRequestException(error.message);
-    return data || [];
+    return Promise.all((data||[]).map(async row=>{
+      const photo=row.photo_paths?.[0]?await db.storage.from('drive-vehicle-photos').createSignedUrl(row.photo_paths[0],600):null;
+      return {...row,photo_url:photo?.data?.signedUrl||null};
+    }));
   }
 
   @Patch('vehicles/:id')
   async verifyVehicle(
     @Req() request: AdminRequest,
     @Param('id') id: string,
-    @Body() dto: ReviewDto,
+    @Body() dto: VehiclePhotoReviewDto,
   ) {
     const db = this.client(request);
     const { data: existing, error: readError } = await db
       .from('vehicles')
-      .select('id,owner_id,verification_status')
+      .select('id,owner_id,verification_status,is_verified,photo_paths,photo_review_status')
       .eq('id', id)
       .maybeSingle();
     if (readError || !existing) throw new NotFoundException(readError?.message || 'Vehicle not found.');
-    if (existing.verification_status !== 'pending') {
-      throw new BadRequestException('Only pending vehicles can be reviewed.');
+    if(existing.photo_review_status!=='pending'||!existing.photo_paths?.[0]||existing.photo_paths[0]!==dto.photo_path){
+      throw new BadRequestException('Vehicle photo changed or is not pending. Refresh and inspect the current photo.');
     }
     const approved = dto.status === 'approved';
+    if(!approved&&!dto.rejection_reason?.trim())throw new BadRequestException('A photo rejection reason is required.');
     if(approved){
+      if(dto.photo_matches_vehicle!==true)throw new BadRequestException('Confirm that the actual photo matches the vehicle details and registration.');
+      const {data:preview,error:previewError}=await db.storage.from('drive-vehicle-photos').createSignedUrl(dto.photo_path,60);
+      if(previewError||!preview?.signedUrl)throw new BadRequestException('The current photo cannot be reviewed.');
       const {data:registration,error:registrationError}=await db.from('owner_documents')
         .select('id').eq('owner_id',existing.owner_id).eq('vehicle_id',id)
         .eq('document_type','vehicle_registration').eq('verification_status','approved').limit(1);
@@ -340,19 +351,21 @@ export class AdminController {
     const { data, error } = await db
       .from('vehicles')
       .update({
-        is_verified: approved,
-        verification_status: approved ? 'approved' : 'rejected',
-        verification_rejection_reason: approved ? null : (dto.rejection_reason || 'Vehicle did not meet verification requirements.'),
+        ...(approved?{is_verified:true,verification_status:'approved',verification_rejection_reason:null}:existing.is_verified?{}:{is_verified:false,verification_status:'rejected',verification_rejection_reason:dto.rejection_reason}),
+        photo_review_status: approved?'approved':'rejected',
+        photo_rejection_reason: approved?null:dto.rejection_reason,
         updated_at: new Date().toISOString(),
       })
       .eq('id', id)
-      .eq('verification_status', 'pending')
+      .eq('photo_review_status','pending')
+      .eq('photo_paths','{'+dto.photo_path+'}')
       .select('*')
       .maybeSingle();
     if (error || !data) throw new BadRequestException(error?.message || 'Vehicle review was already completed.');
     await this.audit(db, request, approved ? 'vehicle.approved' : 'vehicle.rejected', 'vehicle', id, {
       status: dto.status,
       rejectionReason: dto.rejection_reason || null,
+      reviewedPhotoPath:dto.photo_path,photoMatchesVehicle:approved,
     });
     return data;
   }

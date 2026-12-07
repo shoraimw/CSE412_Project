@@ -1,4 +1,4 @@
-import {Type} from 'class-transformer';import {IsArray,IsBoolean,IsIn,IsInt,IsNumber,IsOptional,IsString,Max,MaxLength,Min} from 'class-validator';
+import {Type} from 'class-transformer';import {IsBoolean,IsIn,IsInt,IsNumber,IsOptional,IsString,Max,MaxLength,Min} from 'class-validator';
 export class CreateVehicleDto{
  @IsString()@MaxLength(80)make!:string;
  @IsString()@MaxLength(100)model!:string;
@@ -11,7 +11,6 @@ export class CreateVehicleDto{
  @IsOptional()@IsString()@MaxLength(40)color?:string;
  @IsOptional()@Type(()=>Number)@IsInt()@Min(1980)@Max(2100)model_year?:number;
  @IsOptional()@IsString()@MaxLength(1000)description?:string;
- @IsOptional()@IsArray()photo_paths?:string[];
 }
 export class UpdateVehicleDto{
  @IsOptional()@Type(()=>Number)@IsNumber()@Min(0)price_per_day?:number;

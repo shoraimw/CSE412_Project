@@ -6,7 +6,7 @@
     owners:{url:'/admin/owner-applications',title:'Vehicle owner applications',cols:['Applicant','Business','Phone','Address','Submitted','Status'],map:r=>[r.profiles?.full_name||r.user_id,r.business_name,r.contact_phone,r.business_address,driveDate(r.created_at),r.status],action:'/admin/owner-applications/',actions:['approved','rejected']},
     driverDocs:{url:'/admin/driver-documents',title:'Driver verification documents',cols:['Applicant','Document','Status','Submitted'],map:r=>[r.profile?.full_name||r.driver_id,r.document_type,r.verification_status,driveDate(r.created_at)],action:'/admin/driver-documents/',actions:['approved','rejected'],preview:true},
     ownerDocs:{url:'/admin/owner-documents',title:'Owner verification documents',cols:['Applicant','Document','Vehicle ID','Status','Submitted'],map:r=>[r.profile?.full_name||r.owner_id,r.document_type,r.vehicle_id||'Owner identity',r.verification_status,driveDate(r.created_at)],action:'/admin/owner-documents/',actions:['approved','rejected'],preview:true},
-    vehicles:{url:'/admin/vehicles',title:'Vehicle verification',cols:['Vehicle','Registration','Owner','City','Submitted','Status'],map:r=>[(r.make||'')+' '+(r.model||''),r.plate_number,r.owner?.full_name||r.owner_id,r.city,driveDate(r.created_at),r.verification_status],action:'/admin/vehicles/',actions:['approved','rejected']},
+    vehicles:{url:'/admin/vehicles',title:'Vehicle verification',cols:['Vehicle','Registration','Owner','City','Submitted','Vehicle status','Photo status'],map:r=>[(r.make||'')+' '+(r.model||'')+' · '+(r.vehicle_type||''),r.plate_number,r.owner?.full_name||r.owner_id,r.city,driveDate(r.created_at),r.verification_status,r.photo_review_status||'missing'],action:'/admin/vehicles/',actions:['approved','rejected']},
     safety:{url:'/admin/safety-alerts',title:'Safety alerts',cols:['Type','User','Message','Created','Status'],map:r=>[r.alert_type,r.profiles?.full_name||r.user_id,r.message||'—',driveDate(r.created_at),r.status],action:'/admin/safety-alerts/',actions:['acknowledged','resolved','false_alarm','chat']},
     payments:{url:'/admin/payments',title:'Payments and verification records',cols:['Payer','Customer phone','Purpose','Amount','Method','Transaction reference','Payment status','Gateway status','Settlement BDT','Risk','Created'],map:r=>[r.payer?.full_name||r.user_id,r.payer?.phone||'—',r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Cash dispute · Driver reports not received':r.gateway_payload?.purpose==='cancellation_fee'?'Cancellation fee':r.ride_id?'Ride fare':'Rental payment',r.currency==='BDT'?driveMoney(r.amount):Number(r.amount).toFixed(2)+' '+r.currency,r.method+(r.gateway_name==='demo'?' · DEMO':''),r.provider_reference||r.gateway_transaction_id||'—',r.status,r.method==='cash'&&r.gateway_payload?.cashCollection?.driverResponse==='not_received'?'Needs admin review':r.gateway_status||'Manual',r.gateway_amount_bdt==null?'—':driveMoney(r.gateway_amount_bdt),Number(r.gateway_payload?.riskLevel||0)===1?'Review required':'—',driveDate(r.created_at)],action:'/admin/payments/',actions:['paid','failed']},
     users:{url:'/admin/users',title:'User accounts',cols:['Name','Phone','Role','Joined','Account'],map:r=>[r.full_name,r.phone||'—',r.role,driveDate(r.created_at),r.is_active?'Active':'Disabled'],action:'/admin/users/',actions:['toggle']},
@@ -227,15 +227,17 @@
     try{
       const rows=await driveRequest(config.url);
       if(!rows.length){$('adminContent').innerHTML='<div class="empty-state">No records in this queue.</div>';return;}
-      const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'');
+      const head=config.cols.map(c=>'<th>'+driveEscape(c)+'</th>').join('')+(config.preview?'<th>Document</th>':'')+(tab==='vehicles'?'<th>Actual photo</th>':'');
       const body=rows.map(row=>{
-        const cells=config.map(row).map((v,index)=>'<td>'+(statusIndexes[tab]===index?statusPill(v):driveEscape(v??'—'))+'</td>').join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
+        const cells=config.map(row).map((v,index)=>'<td>'+((statusIndexes[tab]===index||(tab==='vehicles'&&index===6))?statusPill(v):driveEscape(v??'—'))+'</td>').join('')+(config.preview?'<td>'+(row.previewUrl?'<a href="'+driveEscape(row.previewUrl)+'" target="_blank" rel="noopener">Open private file</a>':'Unavailable')+'</td>':'');
+        const photoCell=tab==='vehicles'?'<td>'+(row.photo_url?'<a href="'+driveEscape(row.photo_url)+'" target="_blank" rel="noopener"><img src="'+driveEscape(row.photo_url)+'" alt="Submitted vehicle photo" loading="lazy" style="width:140px;height:90px;object-fit:cover;border-radius:8px"><br>Open full photo</a>':'No reviewable photo')+(row.photo_rejection_reason?'<p class="small">'+driveEscape(row.photo_rejection_reason)+'</p>':'')+'</td>':'';
         let actions='';
         if(config.actions){
           let availableActions=config.actions;
           if(['drivers','owners'].includes(tab)&&row.status!=='pending')availableActions=[];
           if(['driverDocs','ownerDocs'].includes(tab)&&row.verification_status!=='pending')availableActions=[];
-          if(tab==='vehicles'&&row.verification_status!=='pending')availableActions=[];
+          if(tab==='vehicles'&&row.photo_review_status!=='pending')availableActions=[];
+          if(tab==='vehicles'&&!row.photo_url)availableActions=availableActions.filter(a=>a!=='approved');
           if(tab==='payments'&&row.status!=='pending')availableActions=[];
           if(tab==='rides'&&['completed','cancelled','rejected'].includes(row.ride?.status||row.status))availableActions=[];
           if(tab==='rentals')availableActions=({pending:['approved','rejected','cancelled'],approved:['cancelled'],active:['completed','cancelled']})[row.status]||[];
@@ -246,7 +248,7 @@
         } else if(tab==='users') {
           actions='<td>'+button(row.id,'toggle')+'</td>';
         }
-        return '<tr>'+cells+actions+'</tr>';
+        return '<tr'+(tab==='vehicles'?' data-photo-path="'+driveEscape(row.photo_paths?.[0]||'')+'"':'')+'>'+cells+photoCell+actions+'</tr>';
       }).join('');
       $('adminContent').innerHTML='<div class="toolbar"><h3 class="card-title">'+config.title+'</h3><span class="muted small">'+rows.length+' records</span></div><div class="table-wrap"><table><thead><tr>'+head+(config.actions||tab==='users'?'<th>Actions</th>':'')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
       $('adminContent').querySelectorAll('[data-id]').forEach(btn=>btn.addEventListener('click',()=>performAction(btn)));
@@ -282,7 +284,19 @@
     }else if(activeTab==='supportCases'){
       body={status:action,adminNote:prompt('Internal admin note (optional):')||undefined};
       if(action==='rejected'&&!confirm('Reject this support case?'))return;
-    }else if(['drivers','owners','vehicles'].includes(activeTab)){
+    }else if(activeTab==='vehicles'){
+      const path=btn.closest('tr')?.dataset.photoPath;
+      if(!path){driveToast('No reviewable photo. Refresh the queue.');return;}
+      body={status:action,photo_path:path};
+      if(action==='approved'){
+        if(!confirm('Confirm that you inspected the current full photo and approved registration document. Do the make, model, type and registration plate match this exact vehicle?'))return;
+        body.photo_matches_vehicle=true;
+      }else{
+        const reason=prompt('Why does the photo or vehicle information fail verification?');
+        if(!reason?.trim())return;
+        body.rejection_reason=reason.trim();
+      }
+    }else if(['drivers','owners'].includes(activeTab)){
       body={status:action};
       if(action==='rejected')body.rejection_reason=prompt('Reason for rejection (optional):')||undefined;
       if(!confirm((action==='approved'?'Approve':'Reject')+' this record?'))return;
