@@ -12,7 +12,7 @@ export class OwnersController {
     if(error)throw new BadRequestException(error.message);return data;
   }
   @Post('application') async apply(@Req()r:AR,@Body()d:OwnerApplicationDto){
-    if(r.user.role!=='passenger')throw new ForbiddenException('Only Passenger accounts can apply to become a Vehicle Owner.');
+    if(!['passenger','driver'].includes(r.user.role))throw new ForbiddenException('Only Passenger or Driver accounts can apply to become a Vehicle Owner.');
     const db=this.db.userClient(r.user.accessToken);
     const {data:existing,error:lookupError}=await db.from('vehicle_owner_applications')
       .select('id,status').eq('user_id',r.user.id).maybeSingle();
