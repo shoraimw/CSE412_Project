@@ -7,11 +7,15 @@
   async function load(){
     try{
       const user=await driveRequest('/users/me');
-      if(user.role==='passenger'){await showApplication();return;}
-      if(!['vehicle_owner','admin'].includes(user.role)){ $('ownerStatus').textContent='Owner access required';$('ownerStatus').className='pill danger';return;}
+      // Owner approval is a separate capability. A user can remain a Driver
+      // while also owning vehicles, so do not infer owner access from role alone.
+      if(!['vehicle_owner','admin'].includes(user.role)){
+        const application=await driveRequest('/owners/application');
+        if(application?.status!=='approved'){await showApplication();return;}
+      }
       $('ownerApplication').hidden=true;$('ownerConsole').hidden=false;$('ownerStatus').textContent='Partner workspace';$('ownerStatus').className='pill success';
       await refresh();
-    }catch(error){$('ownerStatus').textContent='Unable to load';}
+    }catch(error){$('ownerStatus').textContent='Unable to load';console.warn('DRIVE owner access:',error.message);}
   }
   async function showApplication(){
     $('ownerApplication').hidden=false;$('ownerConsole').hidden=true;
