@@ -78,16 +78,19 @@ begin
     raise exception 'Pending vehicle owner application not found';
   end if;
 
-  if p_status = 'approved' then
-    update public.profiles
-    set role = 'vehicle_owner'::public.drive_role,
-        updated_at = now()
-    where id = v_app.user_id;
-    if not found then raise exception 'Vehicle owner profile not found'; end if;
+  if not exists (
+    select 1 from public.profiles p
+    where p.id = v_app.user_id and p.is_active = true
+  ) then
+    raise exception 'Active applicant profile not found';
   end if;
 
+  -- Owner approval grants an additional capability; preserve an existing
+  -- Driver or Passenger role so accounts can use both workflows.
   return jsonb_build_object('application', to_jsonb(v_app), 'message',
-    case when p_status = 'approved' then 'Vehicle owner approved.' else 'Vehicle owner application rejected.' end);
+    case when p_status = 'approved'
+      then 'Vehicle Owner approved. Existing account roles remain active.'
+      else 'Vehicle Owner application rejected.' end);
 end;
 $$;
 
